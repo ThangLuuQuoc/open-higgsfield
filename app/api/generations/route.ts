@@ -43,7 +43,7 @@ function describe(settings: GenerationSettings) {
 
 /** The organization's generations of one kind, newest first. */
 export async function GET(request: Request) {
-  const member = await requireMember()
+  const member = await requireMember("generation:read")
   if (member.error) return member.error
 
   const kind = new URL(request.url).searchParams.get("kind")
@@ -61,7 +61,7 @@ export async function GET(request: Request) {
  * Trigger.dev task and returns straight away with the job to follow.
  */
 export async function POST(request: Request) {
-  const member = await requireMember()
+  const member = await requireMember("generation:create")
   if (member.error) return member.error
   const { userId, orgId } = member
 

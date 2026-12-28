@@ -14,7 +14,7 @@ export async function DELETE(
   _request: Request,
   { params }: RouteContext<"/api/generations/[id]">
 ) {
-  const member = await requireMember()
+  const member = await requireMember("generation:delete")
   if (member.error) return member.error
 
   const { id } = await params

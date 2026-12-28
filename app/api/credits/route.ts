@@ -3,10 +3,10 @@ import { requireMember } from "@/lib/server/session"
 
 /** The organization's credit balance and recent ledger entries. */
 export async function GET(request: Request) {
-  const member = await requireMember()
+  const member = await requireMember("credit:read")
   if (member.error) return member.error
 
-  // Picks up a plan payment even where the billing webhook cannot reach us.
+  // Each month of the plan is added the first time someone looks.
   const plan = await syncPlanCredits(member.orgId).catch((error) => {
     console.error("Failed to sync plan credits", error)
     return null

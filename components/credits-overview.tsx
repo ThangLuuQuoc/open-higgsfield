@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { useAuth } from "@clerk/nextjs"
 
+import { useAuth } from "@/components/auth/auth-provider"
 import { buttonVariants } from "@/components/ui/button"
 import {
   Card,
@@ -114,14 +114,14 @@ export function CreditsOverview() {
                 href="/pricing"
                 className={cn(buttonVariants({ size: "lg" }), "px-3.5 font-semibold")}
               >
-                {plan ? "Change plan" : "Choose a plan"}
+                See plans
               </Link>
             </CardAction>
           </CardHeader>
           <CardContent className="text-[13px] text-muted-foreground">
             {plan
               ? `${plan.credits.toLocaleString()} credits added every month`
-              : "No credits included. Pick a plan to start generating."}
+              : "No credits included. An administrator can put your organization on a plan."}
           </CardContent>
         </Card>
       </div>

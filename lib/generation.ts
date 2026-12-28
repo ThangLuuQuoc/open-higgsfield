@@ -156,7 +156,7 @@ export type GenerationSettings =
 /** A generation as the browser sees it, served by `/api/generations`. */
 export type Job = {
   id: string
-  /** Clerk id of the member who started it. */
+  /** Id of the member who started it. */
   userId: string
   settings: GenerationSettings
   credits: number

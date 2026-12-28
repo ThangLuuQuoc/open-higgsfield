@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useSyncExternalStore } from "react"
-import { useAuth } from "@clerk/nextjs"
+
+import { useAuth } from "@/components/auth/auth-provider"
 
 let balance: number | null = null
 const listeners = new Set<() => void>()

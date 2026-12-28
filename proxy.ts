@@ -1,4 +1,6 @@
-import { clerkMiddleware } from "@clerk/nextjs/server"
+import type { NextRequest } from "next/server"
+
+import { readSession } from "@/lib/server/session"
 
 const MB = 1024 * 1024
 
@@ -11,7 +13,7 @@ const MB = 1024 * 1024
 const BODY_LIMIT = 1 * MB
 const UPLOAD_BODY_LIMIT = 101 * MB
 
-export default clerkMiddleware(async (auth, request) => {
+export async function proxy(request: NextRequest) {
   // A body with no declared length could be any size.
   if (request.headers.has("transfer-encoding")) {
     return new Response("Length required.", { status: 411 })
@@ -24,10 +26,10 @@ export default clerkMiddleware(async (auth, request) => {
   }
 
   // Only a signed-in member gets to send the large one.
-  if (upload && !(await auth()).userId) {
+  if (upload && !(await readSession(request.cookies).catch(() => null))) {
     return Response.json({ error: "Sign in first." }, { status: 401 })
   }
-})
+}
 
 export const config = {
   matcher: [

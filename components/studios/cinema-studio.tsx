@@ -2,7 +2,6 @@
 
 import { useId, useState } from "react"
 import Image from "next/image"
-import { useAuth, useClerk } from "@clerk/nextjs"
 import {
   CheckIcon,
   PlusIcon,
@@ -14,6 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import { useAuth } from "@/components/auth/auth-provider"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
 import {
@@ -220,8 +220,7 @@ function StartFrame({
   onUploadingChange: (uploading: boolean) => void
 }) {
   const id = useId()
-  const clerk = useClerk()
-  const { isSignedIn } = useAuth()
+  const { isSignedIn, openSignIn } = useAuth()
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -266,7 +265,7 @@ function StartFrame({
       onClick={(event) => {
         if (!isSignedIn) {
           event.preventDefault()
-          clerk.openSignIn()
+          openSignIn()
         }
       }}
       className={cn(

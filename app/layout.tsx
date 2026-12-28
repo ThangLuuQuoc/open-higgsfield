@@ -1,7 +1,6 @@
-import { ClerkProvider } from "@clerk/nextjs";
-import { shadcn } from "@clerk/ui/themes";
 import type { Metadata } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
+import { AuthProvider } from "@/components/auth/auth-provider";
 import "./globals.css";
 
 const inter = Inter({
@@ -29,14 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${inter.variable} ${spaceGrotesk.variable} dark h-full antialiased`}
     >
       <body className="flex h-full flex-col">
-        <ClerkProvider
-          appearance={{ theme: shadcn }}
-          taskUrls={{
-            "choose-organization": "/session-tasks/choose-organization",
-          }}
-        >
-          {children}
-        </ClerkProvider>
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );

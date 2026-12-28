@@ -2,10 +2,10 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { useAuth, useClerk } from "@clerk/nextjs"
 import * as Sentry from "@sentry/nextjs"
 import { SparkleIcon } from "lucide-react"
 
+import { useAuth } from "@/components/auth/auth-provider"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { formatCredits } from "@/lib/catalog"
@@ -39,8 +39,7 @@ export function GenerateButton({
   inline = false,
   className,
 }: GenerateButtonProps) {
-  const clerk = useClerk()
-  const { isLoaded, isSignedIn } = useAuth()
+  const { isLoaded, isSignedIn, openSignIn } = useAuth()
   const balance = useCredits()
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<StartError | null>(null)
@@ -51,7 +50,7 @@ export function GenerateButton({
   async function generate() {
     if (!settings) return
     if (!isSignedIn) {
-      clerk.openSignIn()
+      openSignIn()
       return
     }
 
@@ -81,7 +80,7 @@ export function GenerateButton({
     <div className={cn("flex shrink-0 flex-col gap-2", tall && "sm:w-37.5", className)}>
       <Button
         onClick={generate}
-        // Until Clerk loads there is no telling whether to sign in or generate.
+        // Until the account loads there is no telling whether to sign in or generate.
         disabled={!isLoaded || starting || !settings}
         className={cn(
           "mb-0.75 shrink-0 text-[15px] font-semibold shadow-[0_3px_0_var(--color-primary-shadow)]",

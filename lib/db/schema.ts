@@ -10,6 +10,7 @@ import {
 } from "drizzle-orm/pg-core"
 
 import type { GenerationKind, GenerationSettings } from "@/lib/generation"
+import type { PlanId } from "@/lib/plans"
 
 /** One stored result of a generation: where it lives in the bucket. */
 export type StoredOutput = { key: string; contentType: string }
@@ -19,9 +20,9 @@ export const generations = pgTable(
   "generations",
   {
     id: uuid().primaryKey().defaultRandom(),
-    /** Clerk organization the generation belongs to, and that paid for it. */
+    /** Organization on the auth platform the generation belongs to, and that paid for it. */
     orgId: text().notNull(),
-    /** Clerk user who started it. */
+    /** User on the auth platform who started it. */
     userId: text().notNull(),
     kind: text().$type<GenerationKind>().notNull(),
     /** Everything the member chose, as validated by `parseGenerationSettings`. */
@@ -56,8 +57,21 @@ export const generations = pgTable(
 export type GenerationRow = typeof generations.$inferSelect
 
 /**
+ * The plan an organization is on; no row means none. A super-admin sets it
+ * for now. Payments can write the same row later.
+ */
+export const organizationPlans = pgTable("organization_plans", {
+  orgId: text().primaryKey(),
+  plan: text().$type<PlanId>().notNull(),
+  /** Months are counted from here; each one that begins adds its credits. */
+  startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  /** The super-admin who set it. */
+  assignedBy: text().notNull(),
+})
+
+/**
  * The organization's credit ledger. Append only: the balance is the sum of
- * `amount`, so every credit can be traced to a plan payment, a generation or
+ * `amount`, so every credit can be traced to a plan, a generation or
  * a refund.
  */
 export const creditLedger = pgTable(
@@ -74,8 +88,8 @@ export const creditLedger = pgTable(
     /** No foreign key: the entry outlives a deleted generation. */
     generationId: uuid(),
     /**
-     * What the entry is for, such as one billing period of a subscription.
-     * Unique, so replaying a webhook or a retry cannot apply it twice.
+     * What the entry is for, such as one month of a plan. Unique, so asking
+     * twice, or a retry, cannot apply it twice.
      */
     key: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

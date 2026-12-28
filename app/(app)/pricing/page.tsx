@@ -1,7 +1,6 @@
-import { Suspense } from "react"
 import type { Metadata } from "next"
-import { PricingTable } from "@clerk/nextjs"
 
+import { PlanCards } from "@/components/plan-cards"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   CREDIT_USD,
@@ -48,15 +47,13 @@ export default function PricingPage() {
           </h1>
           <p className="text-sm/5 text-muted-foreground">
             One shared pool of credits for your organization. Every member
-            generates from it.
+            generates from it. An administrator puts your organization on a
+            plan.
           </p>
         </div>
 
         <div className="w-full max-w-270">
-          {/* The table reads the session, so it streams in. */}
-          <Suspense>
-            <PricingTable for="organization" newSubscriptionRedirectUrl="/credits" />
-          </Suspense>
+          <PlanCards />
         </div>
 
         <section className="flex w-full max-w-270 flex-col gap-3.5 rounded-[16px] border bg-panel px-6 py-5">

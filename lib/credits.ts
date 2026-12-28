@@ -1,14 +1,8 @@
-import { clerkClient } from "@clerk/nextjs/server"
-import { desc, eq, sql } from "drizzle-orm"
+import { desc, eq, inArray, sql } from "drizzle-orm"
 
 import { getDb } from "@/lib/db"
-import { creditLedger } from "@/lib/db/schema"
-
-/** Credits each paid organization plan adds per billing period, by plan slug. */
-export const PLAN_CREDITS: Record<string, number> = {
-  studio: 5_000,
-  scale: 22_000,
-}
+import { creditLedger, organizationPlans } from "@/lib/db/schema"
+import { getPlan, type PlanId } from "@/lib/plans"
 
 type Db = ReturnType<typeof getDb>
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
@@ -32,6 +26,24 @@ export async function getBalance(orgId: string, db: Db | Tx = getDb()) {
   return row.balance
 }
 
+/** The balances of several organizations; one with no entries is left out. */
+export async function getBalances(orgIds: string[]) {
+  const rows = await getDb()
+    .select({
+      orgId: creditLedger.orgId,
+      balance: sql<number>`sum(${creditLedger.amount})::int`,
+    })
+    .from(creditLedger)
+    .where(inArray(creditLedger.orgId, orgIds))
+    .groupBy(creditLedger.orgId)
+  return new Map(rows.map((row) => [row.orgId, row.balance]))
+}
+
+/** Makes changes to one organization's credits take turns until `tx` ends. */
+function lockOrganization(tx: Tx, orgId: string) {
+  return tx.execute(sql`select pg_advisory_xact_lock(hashtext(${orgId}))`)
+}
+
 /**
  * Charges the organization inside `tx`, or throws when it cannot afford it.
  * The lock makes concurrent charges for one organization take turns, so two
@@ -47,7 +59,7 @@ export async function charge(
     description: string
   }
 ) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${entry.orgId}))`)
+  await lockOrganization(tx, entry.orgId)
 
   const balance = await getBalance(entry.orgId, tx)
   if (balance < entry.credits) {
@@ -89,58 +101,71 @@ export async function refund(
     .onConflictDoNothing({ target: creditLedger.key })
 }
 
-/** How many months of a billing period have started, counting the first. */
-function monthsBegun(periodStart: number) {
-  const start = new Date(periodStart)
+/** How many months of a plan have started, counting the first. */
+function monthsBegun(start: Date) {
   const now = new Date()
   const months =
     (now.getFullYear() - start.getFullYear()) * 12 +
     now.getMonth() -
     start.getMonth() -
     (now.getDate() < start.getDate() ? 1 : 0)
-  return Math.min(12, Math.max(0, months) + 1)
+  return Math.max(0, months) + 1
 }
 
 /**
- * Adds the plan's credits for the current billing period, once. Clerk owns
- * the subscription; this reads it and records the grant under a key made of
- * the subscription item, its period and the month, so calling it on every page view, and
- * from the billing webhook, grants each paid month exactly once.
+ * Adds the credits of every month of the organization's plan that has begun,
+ * once. Each grant is recorded under a key made of the plan's start and the
+ * month, so calling this on every page view grants each month exactly once.
+ * Returns the plan, if there is one.
  */
-export async function syncPlanCredits(orgId: string) {
-  const clerk = await clerkClient()
-  const subscription = await clerk.billing
-    .getOrganizationBillingSubscription(orgId)
-    // An organization that never opened billing has no subscription yet.
-    .catch(() => null)
-  if (!subscription) return null
+export async function syncPlanCredits(orgId: string, db: Db | Tx = getDb()) {
+  const [current] = await db
+    .select()
+    .from(organizationPlans)
+    .where(eq(organizationPlans.orgId, orgId))
+  const plan = current && getPlan(current.plan)
+  if (!plan) return null
 
-  let plan: { name: string; credits: number } | null = null
+  const start = current.startedAt
+  await db
+    .insert(creditLedger)
+    .values(
+      Array.from({ length: monthsBegun(start) }, (_, month) => ({
+        orgId,
+        type: "grant" as const,
+        amount: plan.credits,
+        description: `${plan.name} plan credits`,
+        key: `grant:${orgId}:${start.getTime()}:${month}`,
+      }))
+    )
+    .onConflictDoNothing({ target: creditLedger.key })
 
-  for (const item of subscription.subscriptionItems) {
-    const credits = PLAN_CREDITS[item.plan?.slug ?? ""]
-    if (!credits || item.status !== "active") continue
-
-    // Credits arrive monthly even on annual billing, so each month of the
-    // period that has begun gets its own grant.
-    const months = monthsBegun(item.periodStart)
-    await getDb()
-      .insert(creditLedger)
-      .values(
-        Array.from({ length: months }, (_, month) => ({
-          orgId,
-          type: "grant" as const,
-          amount: credits,
-          description: `${item.plan!.name} plan credits`,
-          key: `grant:${item.id}:${item.periodStart}:${month}`,
-        }))
-      )
-      .onConflictDoNothing({ target: creditLedger.key })
-    plan = { name: item.plan!.name, credits }
-  }
-
-  /** The paid plan the organization is on, if any. */
   return plan
+}
+
+/**
+ * Puts the organization on a plan, or takes it off with null. The first
+ * month's credits arrive at once; what is left of earlier ones stays. Setting
+ * the plan it already has changes nothing.
+ */
+export async function setPlan(
+  orgId: string,
+  plan: PlanId | null,
+  assignedBy: string
+) {
+  await getDb().transaction(async (tx) => {
+    await lockOrganization(tx, orgId)
+
+    // Settles the plan it is leaving, whose last months nobody may have seen.
+    const current = await syncPlanCredits(orgId, tx)
+    if ((current?.id ?? null) === plan) return
+
+    await tx.delete(organizationPlans).where(eq(organizationPlans.orgId, orgId))
+    if (plan) {
+      await tx.insert(organizationPlans).values({ orgId, plan, assignedBy })
+      await syncPlanCredits(orgId, tx)
+    }
+  })
 }
 
 /** The organization's most recent ledger entries, newest first. */

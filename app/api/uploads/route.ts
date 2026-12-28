@@ -30,7 +30,7 @@ const QUOTA = { bytes: 2048 * MB, files: 200 }
  * and returns its key, which a generation request can then point at.
  */
 export async function POST(request: Request) {
-  const member = await requireMember()
+  const member = await requireMember("generation:create")
   if (member.error) return member.error
 
   const form = await request.formData().catch(() => null)

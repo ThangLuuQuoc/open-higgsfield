@@ -27,7 +27,7 @@ export async function GET(
   request: Request,
   { params }: RouteContext<"/api/generations/[id]/file">
 ) {
-  const member = await requireMember()
+  const member = await requireMember("generation:read")
   if (member.error) return member.error
 
   const { id } = await params

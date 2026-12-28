@@ -52,7 +52,8 @@ I built OpenStudio with Claude Code, starting with the screens in [this Paper fi
 | Next.js 16 and React 19 | The studio interface and API routes |
 | AI SDK and AI Gateway | [Models and credit costs](lib/catalog.ts) for each generation |
 | [Trigger.dev](https://cwa.run/trigger-3) | [Background jobs](src/trigger/) that keep running when you close the tab |
-| [Clerk](https://cwa.run/clerk) | Sign-in, organizations and subscriptions backed by a [credit ledger](lib/credits.ts) |
+| auth-platform | [Sign-in, organizations and permissions](lib/auth/), shared with our other apps |
+| Plans and credits | [Plans](lib/plans.ts) a super-admin gives an organization, backed by a [credit ledger](lib/credits.ts) |
 | [Railway](https://cwa.run/railway) | App hosting, [Postgres with Drizzle](lib/db/schema.ts) and [private media storage](lib/storage.ts) |
 | [Sentry](https://cwa.run/sentry) | Error tracking in the web app and generation tasks |
 | [Firecrawl](https://cwa.run/firecrawl) and [Greptile](https://cwa.run/greptile) | Research during development and pull request reviews |
@@ -62,28 +63,32 @@ I built OpenStudio with Claude Code, starting with the screens in [this Paper fi
 Use Node.js 22 LTS and npm.
 
 ```sh
-git clone https://github.com/code-with-antonio/open-studio.git
-cd open-studio
+git clone https://github.com/ThangLuuQuoc/open-higgsfield.git
+cd open-higgsfield
 npm ci
 ```
 
 ### 1. Set up your services
 
-- **Clerk** — Enable Organizations and require users to join or create one. For generation credits, enable organization billing and create plans with the slugs `studio` and `scale`. Use Clerk's test mode for local subscriptions.
+- **auth-platform** — Run it next to this repo (its README, "Chạy dev"), then create the app there once:
+
+  ```sh
+  docker compose exec auth-server bun run seed:open-studio
+  ```
+
+  `AUTH_TRUSTED_ORIGINS` in its `.env` has to contain `http://localhost:3000`. To sign up by email it also needs an SMTP server, or the bundled Mailpit in development.
 - **Railway** — Create a PostgreSQL database and a private S3-compatible bucket. Use a database URL reachable from your machine and your worker.
 - **Trigger.dev** — Create a project and replace the `project` value in [trigger.config.ts](trigger.config.ts) with your project reference.
-- **AI Gateway** — Create a Vercel AI Gateway key. Generating media can incur real costs, even when Clerk billing is in test mode.
+- **AI Gateway** — Create a Vercel AI Gateway key. Generating media incurs real costs.
 
 ### 2. Configure the environment
 
 Create `.env.local` in the project root and fill in your own values.
 
 ```dotenv
-# Clerk
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
-CLERK_SECRET_KEY=
-NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
-NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
+# auth-platform, and optionally its admin site, where owners manage members
+NEXT_PUBLIC_AUTH_URL=http://localhost:3100
+NEXT_PUBLIC_AUTH_ADMIN_URL=
 
 # PostgreSQL and bucket storage
 DATABASE_URL=
@@ -115,12 +120,13 @@ In a second terminal, start the Trigger.dev worker from the same directory.
 npx trigger.dev@4.9.3 dev --env-file .env.local
 ```
 
-Open [localhost:3000](http://localhost:3000), sign in and create an organization. If your balance is zero, choose a test plan on the [pricing page](http://localhost:3000/pricing). Generate a clip from the Video tab and follow the run in Trigger.dev.
+Open [localhost:3000](http://localhost:3000), sign up and create an organization. It starts without credits: a super-admin of auth-platform puts it on a plan under **Organization plans** in the account menu ([/admin/plans](http://localhost:3000/admin/plans)). Then generate a clip from the Video tab and follow the run in Trigger.dev.
 
 ## 🚢 Deployment
 
 - Deploy the web app and the Trigger.dev tasks separately. Use the production Trigger.dev key on the web server and run the migrations against your production database.
-- Point Clerk's billing webhook at `/api/webhooks/clerk` and set `CLERK_WEBHOOK_SIGNING_SECRET` on the web server. The [webhook handler](app/api/webhooks/clerk/route.ts) lists the subscription events to enable.
+- Serve this app and auth-platform from the same parent domain, for example `studio.example.com` and `auth.example.com`, with `ROOT_DOMAIN=example.com` on auth-platform. The app reads the platform's session cookie, which does not reach another domain. Add the app's address to `AUTH_TRUSTED_ORIGINS` there.
+- `NEXT_PUBLIC_AUTH_URL` is fixed when the app is built, and the web server calls that address too.
 - For optional Sentry monitoring, set `NEXT_PUBLIC_SENTRY_DSN` and `SENTRY_DSN`. Replace the organization and project in [next.config.ts](next.config.ts) before configuring `SENTRY_AUTH_TOKEN` for source maps.
 
 ## 📄 License

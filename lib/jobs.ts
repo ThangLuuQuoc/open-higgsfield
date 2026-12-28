@@ -1,9 +1,9 @@
 "use client"
 
 import { useEffect, useSyncExternalStore } from "react"
-import { useAuth } from "@clerk/nextjs"
 import * as Sentry from "@sentry/nextjs"
 
+import { useAuth } from "@/components/auth/auth-provider"
 import { refreshCredits } from "@/lib/credits-store"
 import type { GenerationKind, GenerationSettings, Job } from "@/lib/generation"
 

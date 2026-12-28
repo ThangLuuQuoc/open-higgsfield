@@ -1,9 +1,9 @@
 "use client"
 
 import { useId, useState } from "react"
-import { useAuth, useClerk } from "@clerk/nextjs"
 import { PlusIcon, XIcon } from "lucide-react"
 
+import { useAuth } from "@/components/auth/auth-provider"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { uploadFile, type Upload } from "@/lib/upload"
@@ -39,8 +39,7 @@ export function UploadSlot({
   className,
 }: UploadSlotProps) {
   const id = useId()
-  const clerk = useClerk()
-  const { isSignedIn } = useAuth()
+  const { isSignedIn, openSignIn } = useAuth()
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -108,7 +107,7 @@ export function UploadSlot({
       onClick={(event) => {
         if (!isSignedIn) {
           event.preventDefault()
-          clerk.openSignIn()
+          openSignIn()
         }
       }}
       className={cn(
