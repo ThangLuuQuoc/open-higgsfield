@@ -8,7 +8,8 @@ import { and, eq, isNull } from "drizzle-orm"
 
 import { getDb, schema } from "@/lib/db"
 import type { GenerationRow, StoredOutput } from "@/lib/db/schema"
-import { failGeneration } from "@/lib/generations"
+import type { GenerationSettings } from "@/lib/generation"
+import { deleteFiles, failGeneration } from "@/lib/generations"
 import { deleteObject, outputKey, putObject, signUrl } from "@/lib/storage"
 
 /** Every generation task is triggered with just the row to work on. */
@@ -45,6 +46,25 @@ export function referenceUrl(key: string) {
   return signUrl(key, { expiresIn: REFERENCE_LINK_TTL })
 }
 
+/** Reference images as the video models take them: links that say what they are. */
+export function referenceImages(keys: string[]) {
+  return Promise.all(
+    keys.map(async (key) => ({
+      data: await referenceUrl(key),
+      mediaType: `image/${key.slice(key.lastIndexOf(".") + 1).replace("jpg", "jpeg")}`,
+    }))
+  )
+}
+
+/** One of our stored references, read into memory. */
+export async function readReference(key: string) {
+  const response = await fetch(await referenceUrl(key))
+  if (!response.ok) {
+    throw new AbortTaskRunError("A file this works from could not be read.")
+  }
+  return new Uint8Array(await response.arrayBuffer())
+}
+
 /** Shared `onFailure`: record the error and give the credits back. */
 export async function settleFailure({
   payload,
@@ -64,8 +84,13 @@ export type GeneratedFile = { body: Uint8Array; contentType: string }
 /**
  * Copies the results into the bucket and marks the generation completed. The
  * generation is already paid for by now, so each upload tries a few times.
+ * What is no file, such as a text, is kept in its `settings`.
  */
-export async function completeGeneration(row: GenerationRow, files: GeneratedFile[]) {
+export async function completeGeneration(
+  row: GenerationRow,
+  files: GeneratedFile[],
+  settings: GenerationSettings = row.settings
+) {
   const outputs: StoredOutput[] = files.map((file, index) => ({
     key: outputKey(row.orgId, row.id, index, file.contentType),
     contentType: file.contentType,
@@ -102,7 +127,7 @@ export async function completeGeneration(row: GenerationRow, files: GeneratedFil
   const db = getDb()
   const updated = await db
     .update(schema.generations)
-    .set({ status: "completed", outputs, completedAt: new Date() })
+    .set({ status: "completed", outputs, settings, completedAt: new Date() })
     .where(
       and(eq(schema.generations.id, row.id), isNull(schema.generations.removedAt))
     )
@@ -111,7 +136,7 @@ export async function completeGeneration(row: GenerationRow, files: GeneratedFil
   // The member removed the generation while it was running: drop the result
   // and the row that was kept for the run.
   if (updated.length === 0) {
-    await discard()
+    await deleteFiles({ ...row, outputs })
     await db.delete(schema.generations).where(eq(schema.generations.id, row.id))
   }
 
@@ -135,9 +160,12 @@ async function readVideo(video: ProviderVideo): Promise<GeneratedFile> {
   if (!response.ok) {
     throw new Error(`Downloading the video failed with ${response.status}.`)
   }
+  // Some hosts serve any file as plain bytes. The type decides the stored
+  // file's extension, and with it whether the clip can be worked on again.
+  const contentType = response.headers.get("content-type")
   return {
     body: new Uint8Array(await response.arrayBuffer()),
-    contentType: response.headers.get("content-type") ?? "video/mp4",
+    contentType: contentType?.startsWith("video/") ? contentType : "video/mp4",
   }
 }
 
@@ -146,12 +174,13 @@ async function readVideo(video: ProviderVideo): Promise<GeneratedFile> {
  * the provider reports a result. The run is suspended between checks.
  */
 export async function generateVideo(
-  request: Parameters<typeof startVideo>[0] & { model: string }
+  request: Parameters<typeof startVideo>[0] & { model: string },
+  timeoutMs = VIDEO_TIMEOUT_MS
 ): Promise<GeneratedFile> {
   const { operation } = await startVideo(request)
   log.info("Video generation started", { operation })
 
-  const deadline = Date.now() + VIDEO_TIMEOUT_MS
+  const deadline = Date.now() + timeoutMs
 
   while (Date.now() < deadline) {
     await wait.for({ seconds: POLL_INTERVAL_SECONDS })

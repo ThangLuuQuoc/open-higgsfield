@@ -358,6 +358,9 @@ export function getAdFormat(id: unknown) {
 export const MARKETING_MAX_PRODUCTS = 3
 export const MARKETING_ASPECT_RATIOS = ["9:16", "1:1", "16:9"] as const
 
+/** How many scripts are written to choose from. */
+export const AD_IDEAS = 3
+
 /** The steps of an ad, in order, as the task reports them. */
 export const MARKETING_STEPS = [
   "Studying your product",

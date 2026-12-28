@@ -27,6 +27,7 @@ export const RESOLUTIONS = {
   "480p": "864x480",
   "720p": "1280x720",
   "1080p": "1920x1080",
+  "4k": "3840x2160",
 } as const
 
 export type Resolution = keyof typeof RESOLUTIONS
@@ -47,48 +48,142 @@ export type VideoModel = {
   frames: "start-and-end" | "start"
   /** Takes the output ratio from the start frame instead of a fixed one. */
   adaptiveRatio: boolean
+  /** Refuses WebP frames: JPEG and PNG only. */
+  noWebp?: boolean
+  /**
+   * Staging a new scene with what is in some reference images. No model does
+   * that and pins a frame at once.
+   */
+  references: {
+    /** How many images it takes. */
+    max: number
+    /** How a prompt points at the nth one. */
+    tag: (position: number) => string
+    /** Set when it only makes some of its sizes or lengths this way. */
+    resolutions?: readonly Resolution[]
+    durations?: readonly number[]
+  }
+  /** What each image it is given adds to the price. */
+  usdPerInputImage?: number
+  /** Frames per second of what it makes; an upscale is billed by the frame. */
+  fps: number
   usdPerSecond: (resolution: Resolution, audio: boolean) => number
+}
+
+/**
+ * Looks a price up by resolution. Asking for a resolution the model does not
+ * list is a bug, and must not come out as a free generation.
+ */
+function byResolution(prices: Partial<Record<Resolution, number>>) {
+  return (resolution: Resolution) => {
+    const price = prices[resolution]
+    if (price === undefined) throw new Error(`No price for ${resolution}.`)
+    return price
+  }
+}
+
+/** Limits: the model's `input_limits` on AI Gateway. Tags: its guide. */
+const seedanceReferences = (max: number) => ({
+  max,
+  tag: (position: number) => `[Image ${position}]`,
+})
+/** For models with no way of their own to point at an image. */
+const plainTag = (position: number) => `reference image ${position}`
+
+// Seedance bills per token, and a second of video is width x height x 24 / 1024
+// tokens. The prices below are the per-second equivalents.
+
+const SEEDANCE_2_5: VideoModel = {
+  id: "bytedance/seedance-2.5",
+  name: "Seedance 2.5",
+  vendor: "ByteDance",
+  description: "30-second storytelling with native audio",
+  durations: [5, 10, 15, 30],
+  aspectRatios: ASPECT_RATIOS,
+  resolutions: ["480p", "720p", "1080p"],
+  frames: "start-and-end",
+  adaptiveRatio: true,
+  references: seedanceReferences(30),
+  fps: 24,
+  usdPerSecond: byResolution({ "480p": 0.103, "720p": 0.231, "1080p": 0.569 }),
+}
+
+const VEO_3_1_FAST: VideoModel = {
+  id: "google/veo-3.1-fast-generate-001",
+  name: "Veo 3.1 Fast",
+  vendor: "Google",
+  description: "Sharp, physical motion in short clips",
+  durations: [4, 6, 8],
+  aspectRatios: ["16:9", "9:16"],
+  resolutions: ["720p", "1080p"],
+  frames: "start-and-end",
+  adaptiveRatio: false,
+  noWebp: true,
+  // With reference images Veo makes 8 seconds, whatever it is asked for.
+  references: { max: 3, tag: plainTag, durations: [8] },
+  fps: 24,
+  usdPerSecond: (_resolution, audio) => (audio ? 0.15 : 0.1),
 }
 
 export const VIDEO_MODELS: readonly VideoModel[] = [
   {
-    id: "bytedance/seedance-2.5",
-    name: "Seedance 2.5",
+    id: "bytedance/seedance-2.6",
+    name: "Seedance 2.6",
     vendor: "ByteDance",
-    description: "30-second storytelling with native audio",
+    description: "The flagship: up to 4K and 30 seconds, with audio",
+    durations: [5, 10, 15, 30],
+    aspectRatios: ASPECT_RATIOS,
+    resolutions: ["720p", "1080p", "4k"],
+    frames: "start-and-end",
+    adaptiveRatio: true,
+    references: seedanceReferences(30),
+    fps: 24,
+    usdPerSecond: byResolution({ "720p": 0.253, "1080p": 0.622, "4k": 1.011 }),
+  },
+  {
+    id: "klingai/kling-4.0",
+    name: "Kling 4.0",
+    vendor: "Kling AI",
+    description: "Natural people and motion, up to 4K, with audio",
+    durations: [5, 10, 15, 30],
+    aspectRatios: ASPECT_RATIOS,
+    resolutions: ["720p", "1080p", "4k"],
+    frames: "start-and-end",
+    adaptiveRatio: false,
+    noWebp: true,
+    references: { max: 10, tag: plainTag },
+    fps: 24,
+    usdPerSecond: byResolution({ "720p": 0.157, "1080p": 0.235, "4k": 0.549 }),
+  },
+  {
+    id: "bytedance/seedance-2.6-flash",
+    name: "Seedance 2.6 Flash",
+    vendor: "ByteDance",
+    description: "Seedance at a third of the price, for drafts",
     durations: [5, 10, 15, 30],
     aspectRatios: ASPECT_RATIOS,
     resolutions: ["480p", "720p", "1080p"],
     frames: "start-and-end",
     adaptiveRatio: true,
-    // Seedance bills per token; these are the per-second equivalents.
-    usdPerSecond: (resolution) =>
-      ({ "480p": 0.103, "720p": 0.231, "1080p": 0.569 })[resolution],
+    references: seedanceReferences(10),
+    fps: 24,
+    usdPerSecond: byResolution({ "480p": 0.041, "720p": 0.082, "1080p": 0.164 }),
   },
-  {
-    id: "google/veo-3.1-fast-generate-001",
-    name: "Veo 3.1 Fast",
-    vendor: "Google",
-    description: "Sharp, physical motion in short clips",
-    durations: [4, 6, 8],
-    aspectRatios: ["16:9", "9:16"],
-    resolutions: ["720p", "1080p"],
-    frames: "start-and-end",
-    adaptiveRatio: false,
-    usdPerSecond: (_resolution, audio) => (audio ? 0.15 : 0.1),
-  },
+  SEEDANCE_2_5,
+  VEO_3_1_FAST,
   {
     id: "alibaba/wan-v3.0-video",
     name: "Wan 3.0",
     vendor: "Alibaba",
-    description: "The cheapest way to try an idea",
+    description: "A low-cost all-rounder at 30 frames a second",
     durations: [5, 10, 15],
     aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
     resolutions: ["480p", "720p", "1080p"],
     frames: "start-and-end",
     adaptiveRatio: true,
-    usdPerSecond: (resolution) =>
-      ({ "480p": 0.05, "720p": 0.1, "1080p": 0.2 })[resolution],
+    references: { max: 10, tag: (position) => `Image ${position}` },
+    fps: 30,
+    usdPerSecond: byResolution({ "480p": 0.05, "720p": 0.1, "1080p": 0.2 }),
   },
   {
     id: "spacexai/grok-imagine-video-1.5",
@@ -100,8 +195,14 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
     resolutions: ["480p", "720p", "1080p"],
     frames: "start",
     adaptiveRatio: false,
-    usdPerSecond: (resolution) =>
-      ({ "480p": 0.08, "720p": 0.14, "1080p": 0.25 })[resolution],
+    references: {
+      max: 7,
+      tag: (position) => `<IMAGE_${position}>`,
+      resolutions: ["480p", "720p"],
+    },
+    usdPerInputImage: 0.01,
+    fps: 24,
+    usdPerSecond: byResolution({ "480p": 0.08, "720p": 0.14, "1080p": 0.25 }),
   },
 ]
 
@@ -112,7 +213,7 @@ export function getVideoModel(id: string) {
 // ----------------------------------------------------------- video edit
 
 /** The model behind Edit Video: it takes a clip and images as references. */
-export const EDIT_MODEL = VIDEO_MODELS[0]
+export const EDIT_MODEL = SEEDANCE_2_5
 /** The model that turns the user's intent into a shot-by-shot direction. */
 export const DIRECTOR_MODEL = "google/gemini-3.8-flash"
 
@@ -147,13 +248,13 @@ export const EDIT_MAX_REFERENCES = 4
 // -------------------------------------------------------------- studios
 
 /** Seedance behind Cinema Studio: long clips, both frames, native audio. */
-export const CINEMA_MODEL = VIDEO_MODELS[0]
+export const CINEMA_MODEL = SEEDANCE_2_5
 /** Marketing Studio needs a model that takes product images as references. */
-export const MARKETING_MODEL = VIDEO_MODELS[0]
+export const MARKETING_MODEL = SEEDANCE_2_5
 /** Ads are short: the lengths Marketing Studio offers. */
 export const MARKETING_DURATIONS = [5, 10, 15] as const
 /** The models that speak: they generate a voice with the picture. */
-export const LIPSYNC_MODELS: readonly VideoModel[] = [VIDEO_MODELS[1], VIDEO_MODELS[0]]
+export const LIPSYNC_MODELS: readonly VideoModel[] = [VEO_3_1_FAST, SEEDANCE_2_5]
 /** A talking clip is one line, so the long durations are left out. */
 export const LIPSYNC_MAX_SECONDS = 15
 
@@ -165,31 +266,72 @@ export function lipsyncDurations(model: VideoModel) {
   return model.durations.filter((duration) => duration <= LIPSYNC_MAX_SECONDS)
 }
 
+/**
+ * Joining the shots of a film takes a machine, not a model: this is what
+ * Trigger.dev asks for the one `join-film` runs on, $0.00017 a second, at a
+ * second or two for each second of film. https://trigger.dev/pricing
+ */
+export function joinUsd(seconds: number, resolution: Resolution) {
+  return 0.005 + seconds * (resolution === "1080p" ? 0.0004 : 0.0002)
+}
+
 // ---------------------------------------------------------------- image
 
 export const IMAGE_ASPECT_RATIOS = ["1:1", "3:4", "4:3", "9:16", "16:9"] as const
 export type ImageAspectRatio = (typeof IMAGE_ASPECT_RATIOS)[number]
 
 export const IMAGE_MAX_COUNT = 4
+/** How many reference images the form takes, whatever the model could. */
 export const IMAGE_MAX_REFERENCES = 4
+/**
+ * How many a model is given in all, with what a prompt calls by @. Seedream
+ * takes 10; Nano Banana takes 14, though not that many of one sort.
+ */
+const IMAGE_MAX_INPUTS = 10
 
 export type ImageModel = {
   id: string
   name: string
   vendor: string
   description: string
-  /** How many reference images an edit may attach; 0 means prompt only. */
+  /** How many images it works from at most; 0 means prompt only. */
   maxReferences: number
   usdPerImage: number
+  /** What each of those adds to the price of every image made. */
+  usdPerReference?: number
+  /**
+   * Set for a language model that draws: it is called as one, once per image,
+   * and told how large to make it.
+   */
+  imageSize?: "1K" | "2K" | "4K"
 }
 
 export const IMAGE_MODELS: readonly ImageModel[] = [
+  {
+    id: "google/gemini-nano-banana-3",
+    name: "Nano Banana 3",
+    vendor: "Google",
+    description: "Follows long instructions, 2K, keeps faces and text",
+    maxReferences: IMAGE_MAX_INPUTS,
+    usdPerImage: 0.0504,
+    // 1,120 input tokens each.
+    usdPerReference: 0.0017,
+    imageSize: "2K",
+  },
+  {
+    id: "bytedance/seedream-5.5",
+    name: "Seedream 5.5",
+    vendor: "ByteDance",
+    description: "Precise edits, the same subject every time",
+    maxReferences: IMAGE_MAX_INPUTS,
+    usdPerImage: 0.035,
+  },
   {
     id: "bytedance/seedream-4.5",
     name: "Seedream 4.5",
     vendor: "ByteDance",
     description: "Precise, and good with references",
-    maxReferences: IMAGE_MAX_REFERENCES,
+    maxReferences: IMAGE_MAX_INPUTS,
     usdPerImage: 0.04,
   },
   {
@@ -220,6 +362,97 @@ export const IMAGE_MODELS: readonly ImageModel[] = [
 
 export function getImageModel(id: string) {
   return IMAGE_MODELS.find((model) => model.id === id)
+}
+
+/** How many reference images a member can attach for a model. */
+export function imageUploads(model: ImageModel) {
+  return Math.min(IMAGE_MAX_REFERENCES, model.maxReferences)
+}
+
+// -------------------------------------------------------------- upscale
+
+/**
+ * What one Topaz credit costs on AI Gateway, in USD. The gateway's model list
+ * has no price for Topaz. Its model pages give one per model, and all three
+ * come to this once divided by the credits in Topaz's own tables:
+ * https://developer.topazlabs.com/getting-started/model-pricing
+ */
+const TOPAZ_CREDIT_USD = 0.08
+
+function pixels(resolution: Resolution) {
+  const [width, height] = RESOLUTIONS[resolution].split("x").map(Number)
+  return width * height
+}
+
+/** Upscaling an image: one credit for every 8 megapixels that come out. */
+export const IMAGE_UPSCALE = {
+  id: "topaz/wonder-3.5",
+  name: "Topaz Wonder 3.5",
+  /** Just under the 8 that one credit pays for, so rounding cannot cost two. */
+  megapixels: 7.95,
+  usd: TOPAZ_CREDIT_USD,
+} as const
+
+export type UpscaleResolution = "1080p" | "4k"
+
+export type VideoUpscaleModel = {
+  id: string
+  name: string
+  description: string
+  usd: (clip: {
+    frames: number
+    from: Resolution
+    to: UpscaleResolution
+  }) => number
+}
+
+export const VIDEO_UPSCALE_MODELS: readonly VideoUpscaleModel[] = [
+  {
+    id: "topaz/proteus",
+    name: "Topaz Proteus",
+    description: "Sharper and cleaner, true to the original",
+    // Billed on the size after scaling by a whole step of 1, 2 or 4, at one
+    // credit for about 515 megapixels of frames.
+    usd: ({ frames, from, to }) => {
+      const scale = Math.sqrt(pixels(to) / pixels(from))
+      const step = scale <= 1.2 ? 1 : scale <= 2.4 ? 2 : 4
+      const billed = Math.max(pixels(from) * step * step, pixels(to))
+      return Math.ceil((frames * billed) / 515e6) * TOPAZ_CREDIT_USD
+    },
+  },
+  {
+    id: "topaz/starlight-precise-2.6",
+    name: "Topaz Starlight",
+    description: "Redraws faces and fine detail; slower",
+    usd: ({ frames, to }) =>
+      Math.ceil(frames / (to === "4k" ? 11.9179 : 26.0417)) * TOPAZ_CREDIT_USD,
+  },
+]
+
+export function getVideoUpscaleModel(id: string) {
+  return VIDEO_UPSCALE_MODELS.find((model) => model.id === id)
+}
+
+/**
+ * The size a clip comes out at: its own shape, with as many pixels as the
+ * resolution has at 16:9, which is what the price is for. Encoders want even
+ * numbers, and H.264 takes no side over 4096, which a 21:9 clip would reach.
+ */
+export function upscaledSize(
+  source: { width: number; height: number },
+  to: UpscaleResolution
+) {
+  const scale = Math.min(
+    Math.sqrt(pixels(to) / (source.width * source.height)),
+    4096 / Math.max(source.width, source.height)
+  )
+  const even = (side: number) => Math.round((side * scale) / 2) * 2
+  return { width: even(source.width), height: even(source.height) }
+}
+
+/** The sizes a clip of this resolution can still grow to. */
+export function upscaleTargets(from: Resolution): UpscaleResolution[] {
+  return (["1080p", "4k"] as const).filter((to) => pixels(to) > pixels(from))
 }
 
 // ---------------------------------------------------------------- audio

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation"
 import {
   ChevronLeftIcon,
   ClapperboardIcon,
+  FilmIcon,
   FolderIcon,
   HouseIcon,
   MegaphoneIcon,
@@ -22,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { FILMS_PATH } from "@/lib/film"
 import { useJobs } from "@/lib/jobs"
 import { STUDIOS, type StudioSlug } from "@/lib/studios"
 import { cn } from "@/lib/utils"
@@ -81,7 +83,7 @@ function Sidebar({ slug }: { slug: StudioSlug }) {
           </SelectContent>
         </Select>
 
-        {/* Two equal tabs below `lg`, where there is no column to list them in. */}
+        {/* Equal tabs below `lg`, where there is no column to list them in. */}
         <nav
           aria-label="Studio"
           className="flex gap-1 max-lg:rounded-[12px] max-lg:bg-card max-lg:p-1 lg:flex-col lg:gap-0.5"
@@ -90,10 +92,16 @@ function Sidebar({ slug }: { slug: StudioSlug }) {
             <HouseIcon aria-hidden="true" className="size-4 shrink-0" />
             Home
           </NavLink>
+          {slug === "cinema" && (
+            <NavLink href={FILMS_PATH} className={itemClass}>
+              <FilmIcon aria-hidden="true" className="size-4 shrink-0" />
+              Films
+            </NavLink>
+          )}
           <NavLink href={`${home}/generations`} className={itemClass}>
             <FolderIcon aria-hidden="true" className="size-4 shrink-0" />
             <span className="truncate lg:flex-1">My generations</span>
-            <span className="text-xs font-normal text-faint tabular-nums">
+            <span className="text-xs font-normal text-faint tabular-nums max-sm:hidden">
               {jobs.length}
             </span>
           </NavLink>
@@ -121,7 +129,7 @@ function ActiveSidebar() {
 
 /**
  * The navigation every studio shares: which studio this is, its home and
- * what was made in it. A column from `lg` up; below it, the switcher and two
+ * what was made in it. A column from `lg` up; below it, the switcher and a few
  * tabs stacked above the page.
  */
 export function StudioSidebar() {

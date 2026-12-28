@@ -6,23 +6,32 @@ import {
   EDIT_MODES,
   IMAGE_ASPECT_RATIOS,
   IMAGE_MAX_COUNT,
+  IMAGE_UPSCALE,
   MARKETING_DURATIONS,
   MARKETING_MODEL,
-  RESOLUTIONS,
   SPEECH_MAX_CHARS,
   getImageModel,
   getLipsyncModel,
   getSpeechModel,
   getVideoModel,
+  getVideoUpscaleModel,
   getVoice,
+  imageUploads,
+  joinUsd,
   lipsyncDurations,
   toCredits,
+  upscaleTargets,
   type AspectRatio,
   type EditMode,
   type ImageAspectRatio,
   type Resolution,
+  type UpscaleResolution,
+  type VideoModel,
 } from "@/lib/catalog"
+import { FILM_LENGTHS, FILM_SCRIPT_MAX } from "@/lib/film"
+import { fitImages, imagesOf, type StudioElement } from "@/lib/mentions"
 import { getPreset } from "@/lib/presets"
+import { parseProduct, type AdIdea, type ProductFacts } from "@/lib/product"
 import {
   CINEMA_APERTURES,
   CINEMA_CAMERAS,
@@ -48,6 +57,11 @@ export const GENERATION_KINDS = [
   "cinema",
   "lipsync",
   "marketing",
+  "image-upscale",
+  "video-upscale",
+  "storyboard",
+  "film",
+  "ad-ideas",
 ] as const
 export type GenerationKind = (typeof GENERATION_KINDS)[number]
 
@@ -62,21 +76,25 @@ export type VideoSettings = {
   audio: boolean
   /** Rewrite the prompt into a fuller shot description before generating. */
   enhance: boolean
-  /** Upload keys of the pinned frames. */
+  /** File keys of the pinned frames. */
   startFrame?: string
   endFrame?: string
+  /** The characters, places and products the prompt calls with @. */
+  elements?: StudioElement[]
 }
 
 export type VideoEditSettings = {
   kind: "video-edit"
   mode: EditMode
   prompt: string
-  /** Upload key of the clip to work from, and its length in seconds. */
+  /** File key of the clip to work from, and its length in seconds. */
   clip: string
   clipDuration: number
-  /** Upload keys of the characters and objects to bring in. */
+  /** File keys of the characters and objects to bring in. */
   references: string[]
   resolution: Resolution
+  /** The characters, places and products the prompt calls with @. */
+  elements?: StudioElement[]
 }
 
 export type ImageSettings = {
@@ -86,6 +104,8 @@ export type ImageSettings = {
   aspectRatio: ImageAspectRatio
   count: number
   references: string[]
+  /** The characters, places and products the prompt calls with @. */
+  elements?: StudioElement[]
 }
 
 export type AudioSettings = {
@@ -111,8 +131,10 @@ export type CinemaSettings = {
   aspectRatio: AspectRatio
   resolution: Resolution
   audio: boolean
-  /** Upload key of the pinned first frame. */
+  /** File key of the pinned first frame. */
   startFrame?: string
+  /** The characters, places and products the prompt calls with @. */
+  elements?: StudioElement[]
 }
 
 /** Lipsync Studio: a portrait that speaks a line. */
@@ -120,7 +142,7 @@ export type LipsyncSettings = {
   kind: "lipsync"
   /** The line to speak. */
   prompt: string
-  /** Upload key of the face. */
+  /** File key of the face. */
   portrait: string
   model: string
   voice: string
@@ -137,11 +159,81 @@ export type MarketingSettings = {
   /** The brief; may be empty. */
   prompt: string
   format: string
-  /** Upload keys of the product photos. */
+  /** What its page says about the product, when it came from a link. */
+  product?: ProductFacts
+  /** File keys of the product photos; none when the brief calls a product. */
   products: string[]
   duration: number
   aspectRatio: AspectRatio
   resolution: Resolution
+  /** The characters, places and products the prompt calls with @. */
+  elements?: StudioElement[]
+}
+
+/**
+ * One of the organization's images made larger. Built from the generation it
+ * comes from by `upscaleSettings`, never from what the browser says it is.
+ */
+export type ImageUpscaleSettings = {
+  kind: "image-upscale"
+  /** The prompt of the original, so both turn up in the same search. */
+  prompt: string
+  /** File key of the original. */
+  source: string
+  aspectRatio: ImageAspectRatio
+}
+
+/** One of the organization's clips made larger, built the same way. */
+export type VideoUpscaleSettings = {
+  kind: "video-upscale"
+  prompt: string
+  source: string
+  model: string
+  /** What the original is: this decides the price. */
+  from: Resolution
+  duration: number
+  fps: number
+  /** What it becomes. */
+  resolution: UpscaleResolution
+}
+
+/** Cinema Studio: a script to split into the shots of a film. */
+export type StoryboardSettings = {
+  kind: "storyboard"
+  /** The script. */
+  prompt: string
+  genre: string
+  /** How long the shots should last together. */
+  seconds: number
+}
+
+/**
+ * Cinema Studio: the shots of a film joined into one clip. Built from the
+ * stored takes by `joinTakes`, never from what the browser says they are.
+ */
+export type FilmSettings = {
+  kind: "film"
+  /** The title of the film, so a search finds it. */
+  prompt: string
+  /** File keys of the shots, in order. Deleted once they are joined. */
+  clips: string[]
+  duration: number
+  aspectRatio: AspectRatio
+  resolution: Resolution
+}
+
+/** Marketing Studio: a few scripts for a product, to choose an ad from. */
+export type AdIdeasSettings = {
+  kind: "ad-ideas"
+  /** What the member wants from the ad; may be empty. */
+  prompt: string
+  product?: ProductFacts
+  /** File keys of the product photos. Deleted once the scripts are written. */
+  products: string[]
+  /** How long the ad will be, in seconds. */
+  duration: number
+  /** The scripts, once the generation has completed. */
+  ideas?: AdIdea[]
 }
 
 export type GenerationSettings =
@@ -152,6 +244,11 @@ export type GenerationSettings =
   | CinemaSettings
   | LipsyncSettings
   | MarketingSettings
+  | ImageUpscaleSettings
+  | VideoUpscaleSettings
+  | StoryboardSettings
+  | FilmSettings
+  | AdIdeasSettings
 
 /** A generation as the browser sees it, served by `/api/generations`. */
 export type Job = {
@@ -163,7 +260,13 @@ export type Job = {
   createdAt: number
   status: "pending" | "completed" | "error"
   /** Permanent links to the stored results, set once the job has completed. */
-  outputs: { url: string; contentType: string }[]
+  outputs: { key: string; url: string; contentType: string }[]
+  /** The outputs, by position, that the member looking has marked. */
+  favorites: number[]
+  folderId: string | null
+  /** The film it was made for, and the shot of it, if any. */
+  filmId: string | null
+  shotId: string | null
   error?: string
   /** While pending: the Trigger.dev run doing the work… */
   runId?: string
@@ -187,8 +290,13 @@ export function estimateUsd(settings: GenerationSettings) {
   switch (settings.kind) {
     case "video": {
       const model = getVideoModel(settings.model)!
+      const { duration, resolution, audio, startFrame, endFrame } = settings
+      const images =
+        [startFrame, endFrame].filter(Boolean).length +
+        imagesOf(settings.elements).length
       return (
-        settings.duration * model.usdPerSecond(settings.resolution, settings.audio)
+        duration * model.usdPerSecond(resolution, audio) +
+        images * (model.usdPerInputImage ?? 0)
       )
     }
     case "video-edit":
@@ -200,8 +308,15 @@ export function estimateUsd(settings: GenerationSettings) {
           1.2 +
         0.01
       )
-    case "image":
-      return settings.count * getImageModel(settings.model)!.usdPerImage
+    case "image": {
+      const model = getImageModel(settings.model)!
+      const images =
+        settings.references.length + imagesOf(settings.elements).length
+      return (
+        settings.count *
+        (model.usdPerImage + images * (model.usdPerReference ?? 0))
+      )
+    }
     case "audio":
       return settings.prompt.length * getSpeechModel(settings.model)!.usdPerChar
     // One cent covers the direction step of the two studios that have one.
@@ -222,6 +337,20 @@ export function estimateUsd(settings: GenerationSettings) {
           MARKETING_MODEL.usdPerSecond(settings.resolution, true) +
         0.01
       )
+    case "image-upscale":
+      return IMAGE_UPSCALE.usd
+    case "video-upscale":
+      return getVideoUpscaleModel(settings.model)!.usd({
+        frames: settings.duration * settings.fps,
+        from: settings.from,
+        to: settings.resolution,
+      })
+    // A few pages of text through the same model as the direction step.
+    case "storyboard":
+    case "ad-ideas":
+      return 0.01
+    case "film":
+      return joinUsd(settings.duration, settings.resolution)
   }
 }
 
@@ -229,7 +358,253 @@ export function creditCost(settings: GenerationSettings) {
   return toCredits(estimateUsd(settings))
 }
 
+/** The clip a generation made, or null when it did not make one. */
+export function clipOf(settings: GenerationSettings): {
+  duration: number
+  resolution: Resolution
+  fps: number
+} | null {
+  switch (settings.kind) {
+    case "video": {
+      const { duration, resolution, model } = settings
+      return { duration, resolution, fps: getVideoModel(model)?.fps ?? 30 }
+    }
+    case "video-edit":
+      return {
+        duration: editDuration(settings.clipDuration),
+        resolution: settings.resolution,
+        fps: EDIT_MODEL.fps,
+      }
+    case "cinema": {
+      const { duration, resolution } = settings
+      return { duration, resolution, fps: CINEMA_MODEL.fps }
+    }
+    case "lipsync": {
+      const { duration, resolution, model } = settings
+      return { duration, resolution, fps: getLipsyncModel(model)?.fps ?? 30 }
+    }
+    case "marketing": {
+      const { duration, resolution } = settings
+      return { duration, resolution, fps: MARKETING_MODEL.fps }
+    }
+    case "video-upscale": {
+      const { duration, resolution, fps } = settings
+      return { duration, resolution, fps }
+    }
+    default:
+      return null
+  }
+}
+
+/**
+ * The upscale of one stored result, worked out from the generation that made
+ * it. Returns null when there is nothing to gain: an image already upscaled
+ * or in a format Topaz does not read, or a clip already that large.
+ */
+export function upscaleSettings(
+  made: GenerationSettings,
+  asked: { source: string; model?: unknown; resolution?: unknown }
+): ImageUpscaleSettings | VideoUpscaleSettings | null {
+  const { source } = asked
+  const { prompt } = made
+
+  if (made.kind === "image") {
+    if (!/\.(jpg|png)$/.test(source)) return null
+    return { kind: "image-upscale", prompt, source, aspectRatio: made.aspectRatio }
+  }
+
+  const clip = clipOf(made)
+  const model = getVideoUpscaleModel(String(asked.model))
+  if (!clip || !model) return null
+  const resolution = upscaleTargets(clip.resolution).find(
+    (target) => target === asked.resolution
+  )
+  if (!resolution) return null
+
+  return {
+    kind: "video-upscale",
+    prompt,
+    source,
+    model: model.id,
+    from: clip.resolution,
+    duration: clip.duration,
+    fps: clip.fps,
+    resolution,
+  }
+}
+
+/** What a prompt can call elements into, and how many images that leaves. */
+function referenceLimits(settings: GenerationSettings) {
+  switch (settings.kind) {
+    case "image": {
+      const { name, maxReferences } = getImageModel(settings.model)!
+      const attached = settings.references.length
+      return { name, limits: { max: maxReferences }, attached, pinned: false }
+    }
+    case "video": {
+      const { name, references: limits } = getVideoModel(settings.model)!
+      const pinned = Boolean(settings.startFrame)
+      return { name, limits, attached: 0, pinned }
+    }
+    case "cinema": {
+      const { name, references: limits } = CINEMA_MODEL
+      const pinned = Boolean(settings.startFrame)
+      return { name, limits, attached: 0, pinned }
+    }
+    case "video-edit": {
+      const { name, references: limits } = EDIT_MODEL
+      const attached = settings.references.length
+      return { name, limits, attached, pinned: false }
+    }
+    case "marketing": {
+      const { name, references: limits } = MARKETING_MODEL
+      const attached = settings.products.length
+      return { name, limits, attached, pinned: false }
+    }
+    default:
+      return null
+  }
+}
+
+/** What stops the called elements from going into these settings, if anything. */
+function elementProblem(settings: GenerationSettings, called: StudioElement[]) {
+  if (
+    settings.kind === "marketing" &&
+    settings.products.length === 0 &&
+    !called.some((element) => element.type === "product")
+  ) {
+    return "Add a photo of the product, or call one of your products with @."
+  }
+  const model = referenceLimits(settings)
+  if (!model || called.length === 0) return null
+
+  const { name, attached, pinned } = model
+  const limits: Partial<VideoModel["references"]> & { max: number } = model.limits
+  const needed = attached + called.length
+  if (limits.max === 0) {
+    return `${name} works from words only. Pick another model to bring in @${called[0].name}.`
+  }
+  if (pinned) {
+    return `A start frame and @${called[0].name} cannot go together. Take one of them out.`
+  }
+  if (needed > limits.max) {
+    return `${name} takes ${limits.max} reference ${limits.max === 1 ? "image" : "images"} at most, and this needs ${needed}.`
+  }
+  if ("resolution" in settings && limits.resolutions) {
+    const offered: readonly string[] = limits.resolutions
+    if (!offered.includes(settings.resolution)) {
+      return `With an @ name, ${name} makes ${offered.join(" or ")}.`
+    }
+  }
+  if ("duration" in settings && limits.durations) {
+    if (!limits.durations.includes(settings.duration)) {
+      return `With an @ name, ${name} makes clips of ${limits.durations.join(" or ")} seconds.`
+    }
+  }
+  return null
+}
+
+/**
+ * Puts what a prompt calls into the settings, with as many of the pictures as
+ * the model has room for. `problem` says why that will not work: the browser
+ * shows it, and the server refuses the request with it.
+ */
+export function callElements<Settings extends GenerationSettings>(
+  settings: Settings,
+  called: StudioElement[]
+): { settings: Settings; problem: string | null } {
+  const model = referenceLimits(settings)
+  const problem = elementProblem(settings, called)
+  if (!model || problem || called.length === 0) return { settings, problem }
+
+  const elements = fitImages(called, model.limits.max - model.attached)
+  return { settings: { ...settings, elements }, problem }
+}
+
+/** The elements a generation was made with. */
+export function elementsOf(settings: GenerationSettings): StudioElement[] {
+  return ("elements" in settings && settings.elements) || []
+}
+
+/** The same settings with every file they point at passed through `change`. */
+export function mapFiles(
+  settings: GenerationSettings,
+  change: (key: string) => string
+): GenerationSettings {
+  const optional = (key?: string) => (key ? change(key) : undefined)
+  const called = (elements?: StudioElement[]) =>
+    elements?.map((element) => ({
+      ...element,
+      images: element.images.map(change),
+    }))
+
+  switch (settings.kind) {
+    case "video":
+      return {
+        ...settings,
+        startFrame: optional(settings.startFrame),
+        endFrame: optional(settings.endFrame),
+        elements: called(settings.elements),
+      }
+    case "video-edit":
+      return {
+        ...settings,
+        clip: change(settings.clip),
+        references: settings.references.map(change),
+        elements: called(settings.elements),
+      }
+    case "image":
+      return {
+        ...settings,
+        references: settings.references.map(change),
+        elements: called(settings.elements),
+      }
+    case "cinema":
+      return {
+        ...settings,
+        startFrame: optional(settings.startFrame),
+        elements: called(settings.elements),
+      }
+    case "lipsync":
+      return { ...settings, portrait: change(settings.portrait) }
+    case "marketing":
+      return {
+        ...settings,
+        products: settings.products.map(change),
+        elements: called(settings.elements),
+      }
+    case "image-upscale":
+    case "video-upscale":
+      return { ...settings, source: change(settings.source) }
+    case "film":
+      return { ...settings, clips: settings.clips.map(change) }
+    case "ad-ideas":
+      return { ...settings, products: settings.products.map(change) }
+    case "audio":
+    case "storyboard":
+      return settings
+  }
+}
+
+/** Every file the settings point at. */
+export function filesOf(settings: GenerationSettings) {
+  const keys: string[] = []
+  mapFiles(settings, (key) => {
+    keys.push(key)
+    return key
+  })
+  return keys
+}
+
 type Body = Record<string, unknown>
+
+/** Whether any of the frames is in a format the model cannot read. */
+export function refusesFrames(
+  model: VideoModel,
+  frames: (string | undefined)[]
+) {
+  return Boolean(model.noWebp && frames.some((key) => key?.endsWith(".webp")))
+}
 
 function text(value: unknown, max: number) {
   return typeof value === "string" && value.length <= max ? value.trim() : null
@@ -237,25 +612,24 @@ function text(value: unknown, max: number) {
 
 /**
  * Validates an untrusted request body. Returns null when it is malformed.
- * Upload keys must sit under `uploadPrefix`, so one organization cannot
- * reference another's files.
+ * Every file it points at must pass `owns`, so one organization cannot
+ * reference another's. Upscales are not taken here: see `upscaleSettings`.
+ * Nor are joined films: see `joinTakes`.
+ * Neither is what the prompt calls with @: see `callElements`.
  */
 export function parseGenerationSettings(
   body: unknown,
-  uploadPrefix: string
+  owns: (key: string) => boolean
 ): GenerationSettings | null {
   if (typeof body !== "object" || body === null) return null
   const input = body as Body
 
-  const upload = (value: unknown) =>
-    typeof value === "string" &&
-    value.startsWith(uploadPrefix) &&
-    !value.includes("..")
-      ? value
-      : null
-  const uploads = (value: unknown, max: number) => {
+  const file = (value: unknown, type: RegExp) =>
+    typeof value === "string" && type.test(value) && owns(value) ? value : null
+  const image = (value: unknown) => file(value, /\.(jpg|png|webp)$/)
+  const images = (value: unknown, max: number) => {
     if (!Array.isArray(value) || value.length > max) return null
-    const keys = value.map(upload)
+    const keys = value.map(image)
     return keys.every((key) => key !== null) ? (keys as string[]) : null
   }
 
@@ -271,9 +645,10 @@ export function parseGenerationSettings(
       if (!model.resolutions.includes(resolution as Resolution)) return null
       if (typeof audio !== "boolean" || typeof enhance !== "boolean") return null
 
-      const startFrame = input.startFrame ? upload(input.startFrame) : undefined
-      const endFrame = input.endFrame ? upload(input.endFrame) : undefined
+      const startFrame = input.startFrame ? image(input.startFrame) : undefined
+      const endFrame = input.endFrame ? image(input.endFrame) : undefined
       if (startFrame === null || endFrame === null) return null
+      if (refusesFrames(model, [startFrame, endFrame])) return null
       // An end frame needs a start frame, and a model that takes both.
       if (endFrame && (!startFrame || model.frames !== "start-and-end")) return null
 
@@ -294,12 +669,12 @@ export function parseGenerationSettings(
 
     case "video-edit": {
       const prompt = text(input.prompt, 4000)
-      const clip = upload(input.clip)
-      const references = uploads(input.references, EDIT_MAX_REFERENCES)
+      const clip = file(input.clip, /\.(mp4|mov)$/)
+      const references = images(input.references, EDIT_MAX_REFERENCES)
       const { mode, clipDuration, resolution } = input
       if (prompt === null || !clip || !references) return null
       if (!EDIT_MODES.some((candidate) => candidate.id === mode)) return null
-      if (typeof resolution !== "string" || !(resolution in RESOLUTIONS)) return null
+      if (!EDIT_MODEL.resolutions.includes(resolution as Resolution)) return null
       if (
         typeof clipDuration !== "number" ||
         !(clipDuration >= EDIT_CLIP_SECONDS.min - 0.5) ||
@@ -329,7 +704,7 @@ export function parseGenerationSettings(
       if (!IMAGE_ASPECT_RATIOS.includes(aspectRatio as ImageAspectRatio)) return null
       if (!Number.isInteger(count) || (count as number) < 1) return null
       if ((count as number) > IMAGE_MAX_COUNT) return null
-      const references = uploads(input.references ?? [], model.maxReferences)
+      const references = images(input.references ?? [], imageUploads(model))
       if (!references) return null
 
       return {
@@ -368,7 +743,7 @@ export function parseGenerationSettings(
       if (!CINEMA_MODEL.aspectRatios.includes(aspectRatio as AspectRatio)) return null
       if (!CINEMA_MODEL.resolutions.includes(resolution as Resolution)) return null
       if (typeof audio !== "boolean") return null
-      const startFrame = input.startFrame ? upload(input.startFrame) : undefined
+      const startFrame = input.startFrame ? image(input.startFrame) : undefined
       if (startFrame === null) return null
 
       return {
@@ -391,7 +766,7 @@ export function parseGenerationSettings(
 
     case "lipsync": {
       const prompt = text(input.prompt, 4000)
-      const portrait = upload(input.portrait)
+      const portrait = image(input.portrait)
       const model = getLipsyncModel(String(input.model))
       const voice = findChoice(LIPSYNC_VOICES, input.voice)
       const delivery = findChoice(LIPSYNC_DELIVERIES, input.delivery)
@@ -400,6 +775,7 @@ export function parseGenerationSettings(
       if (!lipsyncDurations(model).includes(duration as number)) return null
       if (!model.aspectRatios.includes(aspectRatio as AspectRatio)) return null
       if (!model.resolutions.includes(resolution as Resolution)) return null
+      if (refusesFrames(model, [portrait])) return null
       // The line has to fit in the clip.
       if (prompt.length > lipsyncMaxChars(duration as number)) return null
 
@@ -419,21 +795,58 @@ export function parseGenerationSettings(
     case "marketing": {
       const prompt = text(input.prompt, 2000)
       const format = getAdFormat(input.format)
-      const products = uploads(input.products, MARKETING_MAX_PRODUCTS)
+      const products = images(input.products, MARKETING_MAX_PRODUCTS)
       const { duration, aspectRatio, resolution } = input
-      if (prompt === null || !format || !products || products.length === 0) return null
+      if (prompt === null || !format || !products) return null
       if (!(MARKETING_DURATIONS as readonly unknown[]).includes(duration)) return null
       if (!(MARKETING_ASPECT_RATIOS as readonly unknown[]).includes(aspectRatio)) return null
       if (!MARKETING_MODEL.resolutions.includes(resolution as Resolution)) return null
+      const product = input.product ? parseProduct(input.product) : undefined
+      if (product === null) return null
 
       return {
         kind: "marketing",
         prompt,
         format: format.id,
+        product,
         products,
         duration: duration as number,
         aspectRatio: aspectRatio as AspectRatio,
         resolution: resolution as Resolution,
+      }
+    }
+
+    case "storyboard": {
+      const prompt = text(input.prompt, FILM_SCRIPT_MAX)
+      const genre = findChoice(CINEMA_GENRES, input.genre)
+      const { seconds } = input
+      if (!prompt || !genre) return null
+      if (!(FILM_LENGTHS as readonly unknown[]).includes(seconds)) return null
+
+      return {
+        kind: "storyboard",
+        prompt,
+        genre: genre.id,
+        seconds: seconds as number,
+      }
+    }
+
+    case "ad-ideas": {
+      const prompt = text(input.prompt, 2000)
+      const products = images(input.products, MARKETING_MAX_PRODUCTS)
+      const product = input.product ? parseProduct(input.product) : undefined
+      const { duration } = input
+      if (prompt === null || !products || product === null) return null
+      if (!(MARKETING_DURATIONS as readonly unknown[]).includes(duration)) return null
+      // There has to be something to have ideas about.
+      if (!product && products.length === 0) return null
+
+      return {
+        kind: "ad-ideas",
+        prompt,
+        product,
+        products,
+        duration: duration as number,
       }
     }
 
@@ -451,4 +864,9 @@ export const TASK_IDS = {
   cinema: "cinema-shot",
   lipsync: "lipsync-video",
   marketing: "marketing-ad",
+  "image-upscale": "upscale-image",
+  "video-upscale": "upscale-video",
+  storyboard: "storyboard",
+  film: "join-film",
+  "ad-ideas": "ad-ideas",
 } as const satisfies Record<GenerationKind, string>

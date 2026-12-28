@@ -9,8 +9,8 @@ import {
 } from "@/lib/storage"
 
 /**
- * Deletes reference uploads older than a day, every hour. References are only
- * read while their generation runs, so nothing that old is still needed, and
+ * Deletes reference uploads older than a day, every hour. A generation takes
+ * its own copy when it starts, so nothing that old is still needed, and
  * without this an organization's uploads would stay in the bucket for good.
  */
 export const sweepUploadsTask = schedules.task({

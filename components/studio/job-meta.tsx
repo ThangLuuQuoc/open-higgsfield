@@ -2,6 +2,7 @@
 
 import { Trash2Icon } from "lucide-react"
 
+import { RecreateButton } from "@/components/studio/recreate-button"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { formatCredits } from "@/lib/catalog"
@@ -53,16 +54,19 @@ export function JobMeta({ job, title, specs, className }: JobMetaProps) {
           {job.settings.prompt}
         </p>
       )}
-      {/* Removing a pending job discards it; the generation still runs. */}
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={() => removeJob(job.settings.kind, job.id)}
-        className="mt-auto self-start rounded-md text-xs font-semibold"
-      >
-        <Trash2Icon data-icon="inline-start" />
-        Remove
-      </Button>
+      <div className="mt-auto flex flex-wrap gap-1.5">
+        {job.status !== "pending" && <RecreateButton job={job} />}
+        {/* Removing a pending job discards it; the generation still runs. */}
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => removeJob(job.settings.kind, job.id)}
+          className="rounded-md text-xs font-semibold"
+        >
+          <Trash2Icon data-icon="inline-start" />
+          Remove
+        </Button>
+      </div>
     </div>
   )
 }

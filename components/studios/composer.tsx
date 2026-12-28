@@ -1,4 +1,7 @@
+import { Volume1Icon, VolumeXIcon } from "lucide-react"
+
 import { Textarea } from "@/components/ui/textarea"
+import { Toggle } from "@/components/ui/toggle"
 import { cn } from "@/lib/utils"
 
 /** How a setting looks as a pill in a composer's bottom row. */
@@ -8,6 +11,31 @@ export const pillSelectClass =
 /** A pill in the composer that is not a select. */
 export const pillClass =
   "flex h-8 items-center gap-1.5 rounded-[9px] bg-secondary px-2.5 text-xs font-semibold"
+
+/** Whether the model makes sound too, as a pill in a composer. */
+export function AudioToggle({
+  value,
+  onValueChange,
+}: {
+  value: boolean
+  onValueChange: (value: boolean) => void
+}) {
+  return (
+    <Toggle
+      size="sm"
+      pressed={value}
+      onPressedChange={onValueChange}
+      aria-label="Generate audio"
+      className={cn(
+        "h-8 rounded-[9px] bg-secondary px-2.5 text-xs font-semibold text-foreground aria-pressed:bg-secondary",
+        !value && "text-muted-foreground"
+      )}
+    >
+      {value ? <Volume1Icon /> : <VolumeXIcon />}
+      {value ? "On" : "Off"}
+    </Toggle>
+  )
+}
 
 /** The prompt bar a studio is driven from: the prompt, its settings, Generate. */
 export function Composer({ className, ...props }: React.ComponentProps<"div">) {

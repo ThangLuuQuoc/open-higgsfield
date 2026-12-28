@@ -3,11 +3,19 @@ import { AbortTaskRunError, task } from "@trigger.dev/sdk"
 import { log } from "./log"
 
 import { DIRECTOR_MODEL, RESOLUTIONS, getVideoModel } from "@/lib/catalog"
+import {
+  imagesOf,
+  introduce,
+  keepNames,
+  spellOut,
+  type StudioElement,
+} from "@/lib/mentions"
 import { getPreset } from "@/lib/presets"
 import {
   completeGeneration,
   generateVideo,
   loadGeneration,
+  referenceImages,
   referenceUrl,
   reportStep,
   settleFailure,
@@ -18,12 +26,11 @@ import {
  * Rewrites a short idea into a fuller shot description. The generation is
  * already paid for, so if this fails the member's own prompt is used.
  */
-async function enhance(prompt: string) {
+async function enhance(prompt: string, called: StudioElement[]) {
   try {
     const { text } = await generateText({
       model: DIRECTOR_MODEL,
-      instructions:
-        "You write prompts for a text-to-video model. Rewrite the user's idea as one vivid paragraph of at most 90 words: subject, action, setting, light, lens and mood. Keep every detail the user gave. Do not add camera movement. Reply with the prompt only.",
+      instructions: `You write prompts for a text-to-video model. Rewrite the user's idea as one vivid paragraph of at most 90 words: subject, action, setting, light, lens and mood. Keep every detail the user gave.${keepNames(called)} Do not add camera movement. Reply with the prompt only.`,
       prompt,
     })
     return text.trim() || prompt
@@ -34,12 +41,15 @@ async function enhance(prompt: string) {
 }
 
 /**
- * Create Video: text to video, or image to video when frames are pinned.
+ * Create Video: text to video, image to video when frames are pinned, or
+ * reference to video when the prompt calls a character, place or product.
  * The route handler has already charged for it and created the row; this
  * generates the clip, stores it and records how the run ended.
  */
 export const generateVideoTask = task({
   id: "generate-video",
+  // A 4K clip is held in memory while it is stored.
+  machine: "medium-1x",
   // A retry would start, and bill the provider for, a second generation.
   retry: { maxAttempts: 1 },
   onFailure: settleFailure,
@@ -53,17 +63,23 @@ export const generateVideoTask = task({
     const model = getVideoModel(settings.model)!
     const direction = getPreset(settings.preset)?.direction
 
-    let text = settings.prompt
+    const called = settings.elements ?? []
+
+    let text = spellOut(settings.prompt, called)
     if (settings.enhance) {
       reportStep("Enhancing your prompt")
-      text = await enhance(text)
+      text = await enhance(text, called)
     }
     if (direction) text = `${text}\n\n${direction}`
+    if (called.length > 0) {
+      text = `${text}\n\n${introduce(called, model.references.tag)}`
+    }
 
     reportStep("Generating your video")
-    const [startFrame, endFrame] = await Promise.all([
+    const [startFrame, endFrame, references] = await Promise.all([
       settings.startFrame && referenceUrl(settings.startFrame),
       settings.endFrame && referenceUrl(settings.endFrame),
+      referenceImages(imagesOf(called)),
     ])
 
     const video = await generateVideo({
@@ -84,7 +100,10 @@ export const generateVideoTask = task({
           }
         : startFrame
           ? { prompt: { image: startFrame, text } }
-          : { prompt: text }),
+          : {
+              prompt: text,
+              ...(references.length > 0 && { inputReferences: references }),
+            }),
     })
 
     reportStep("Saving")

@@ -2,16 +2,32 @@
 
 import { useState } from "react"
 import {
+  AtSignIcon,
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  ChevronDownIcon,
   CopyIcon,
   DownloadIcon,
+  FolderIcon,
+  ScalingIcon,
   Trash2Icon,
   XIcon,
+  type LucideIcon,
 } from "lucide-react"
 
-import { formatTimestamp } from "@/components/studio/job-meta"
+import { ElementDialog } from "@/components/elements/element-dialogs"
+import { FolderNameDialog } from "@/components/library/folder-dialogs"
+import { describeJob } from "@/components/studio/describe-job"
+import { FavoriteButton } from "@/components/studio/favorite-button"
+import { FolderMenuItems } from "@/components/studio/folder-menu"
+import { UpscaleDialog } from "@/components/studio/upscale-dialog"
+import {
+  canBeElement,
+  canUpscale,
+  useJobActions,
+  type JobAction,
+} from "@/components/studio/use-job-actions"
 import { VideoPlayer } from "@/components/studio/video-player"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -21,93 +37,20 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import {
-  EDIT_MODES,
-  formatCredits,
-  getImageModel,
-  getVideoModel,
-} from "@/lib/catalog"
-import { editDuration, type Job } from "@/lib/generation"
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { formatCredits } from "@/lib/catalog"
+import { moveJob, useFolders } from "@/lib/folder-store"
+import type { Job } from "@/lib/generation"
 import { removeJob } from "@/lib/jobs"
-import { getPreset } from "@/lib/presets"
-import { describeStudioJob, isStudioSettings } from "@/lib/studio-jobs"
+import { mediaOf } from "@/lib/media"
 import { cn } from "@/lib/utils"
-
-/** The name and facts the viewer shows for a job. */
-function describe(job: Job) {
-  const settings = job.settings
-  const created = { label: "Created", value: formatTimestamp(job.createdAt) }
-
-  if (settings.kind === "video") {
-    const model = getVideoModel(settings.model)?.name ?? settings.model
-    const preset = getPreset(settings.preset)?.name ?? settings.preset
-    return {
-      title: preset,
-      type: "Video",
-      ratio: settings.aspectRatio,
-      details: [
-        { label: "Model", value: model },
-        { label: "Preset", value: preset },
-        { label: "Duration", value: `${settings.duration}s` },
-        {
-          label: "Resolution",
-          value: `${settings.resolution} · ${settings.aspectRatio}`,
-        },
-        created,
-      ],
-    }
-  }
-  if (settings.kind === "video-edit") {
-    const mode = EDIT_MODES.find((candidate) => candidate.id === settings.mode)
-    return {
-      title: mode?.name ?? "Edited video",
-      type: "Edited video",
-      ratio: "16:9",
-      details: [
-        { label: "Mode", value: mode?.name ?? settings.mode },
-        { label: "Duration", value: `${editDuration(settings.clipDuration)}s` },
-        { label: "Resolution", value: settings.resolution },
-        { label: "References", value: String(settings.references.length) },
-        created,
-      ],
-    }
-  }
-  if (settings.kind === "image") {
-    const model = getImageModel(settings.model)?.name ?? settings.model
-    return {
-      title: model,
-      type: "Image",
-      ratio: settings.aspectRatio,
-      details: [
-        { label: "Model", value: model },
-        { label: "Aspect ratio", value: settings.aspectRatio },
-        { label: "Images", value: String(settings.count) },
-        {
-          label: "References",
-          value: settings.references.length
-            ? String(settings.references.length)
-            : "None",
-        },
-        created,
-      ],
-    }
-  }
-  if (isStudioSettings(settings)) {
-    const { title, type } = describeStudioJob(settings)
-    return {
-      title,
-      type,
-      ratio: settings.aspectRatio,
-      details: [
-        { label: "Duration", value: `${settings.duration}s` },
-        { label: "Resolution", value: settings.resolution },
-        created,
-      ],
-    }
-  }
-  return { title: "", type: "", ratio: "16:9", details: [created] }
-}
 
 function parseRatio(ratio: string) {
   const [width, height] = ratio.split(":").map(Number)
@@ -138,6 +81,126 @@ function CopyPrompt({ prompt }: { prompt: string }) {
   )
 }
 
+function ActionButton({
+  label,
+  icon: Icon,
+  ...props
+}: React.ComponentProps<typeof Button> & { label: string; icon: LucideIcon }) {
+  return (
+    <Button
+      variant="secondary"
+      className="h-10 min-w-0 justify-start rounded-[10px] px-3 text-[13px] font-semibold"
+      {...props}
+    >
+      <Icon data-icon="inline-start" />
+      <span className="truncate">{label}</span>
+    </Button>
+  )
+}
+
+/** What one result can be turned into, and where it is kept. */
+function Actions({
+  job,
+  index,
+  onLeave,
+}: {
+  job: Job
+  index: number
+  /** Called as an action goes to another screen; this one stays mounted. */
+  onLeave: () => void
+}) {
+  const { uses, moreUses, recreate } = useJobActions(job, index)
+  const folders = useFolders()
+  const folder = folders.find((candidate) => candidate.id === job.folderId)
+  const [upscaling, setUpscaling] = useState(false)
+  const [naming, setNaming] = useState(false)
+  const [keeping, setKeeping] = useState(false)
+
+  const start = (action: JobAction) => () => {
+    onLeave()
+    action.run()
+  }
+
+  return (
+    <section aria-label="Actions" className="grid grid-cols-2 gap-2">
+      {uses.map((action) => (
+        <ActionButton
+          key={action.label}
+          label={action.label}
+          icon={action.icon}
+          onClick={start(action)}
+        />
+      ))}
+      {canUpscale(job, index) && (
+        <ActionButton
+          label="Upscale"
+          icon={ScalingIcon}
+          onClick={() => setUpscaling(true)}
+        />
+      )}
+      {canBeElement(job, index) && (
+        <ActionButton
+          label="Save as element"
+          icon={AtSignIcon}
+          onClick={() => setKeeping(true)}
+        />
+      )}
+      {recreate && (
+        <ActionButton
+          label={recreate.label}
+          icon={recreate.icon}
+          onClick={start(recreate)}
+        />
+      )}
+      {moreUses.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<ActionButton label="Use it in" icon={ChevronDownIcon} />}
+          />
+          <DropdownMenuContent className="w-60">
+            <DropdownMenuGroup>
+              {moreUses.map((action) => (
+                <DropdownMenuItem key={action.label} onClick={start(action)}>
+                  <action.icon />
+                  {action.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <ActionButton label={folder?.name ?? "Add to folder"} icon={FolderIcon} />
+          }
+        />
+        <DropdownMenuContent className="w-56">
+          <FolderMenuItems job={job} onNew={() => setNaming(true)} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <UpscaleDialog
+        job={job}
+        index={index}
+        open={upscaling}
+        onOpenChange={setUpscaling}
+        onStarted={onLeave}
+      />
+      <ElementDialog
+        picture={job.outputs[index]?.key}
+        open={keeping}
+        onOpenChange={setKeeping}
+      />
+      <FolderNameDialog
+        open={naming}
+        onOpenChange={setNaming}
+        onDone={(created) => void moveJob(job, created.id)}
+      />
+    </section>
+  )
+}
+
 const stepClass = "size-11 shrink-0 rounded-full max-lg:absolute max-lg:top-1/2 max-lg:z-10 max-lg:-translate-y-1/2 max-lg:bg-background/60"
 
 type MediaViewerProps = {
@@ -152,13 +215,13 @@ type MediaViewerProps = {
  * with its own controls, and what made it on the right.
  */
 export function MediaViewer({ job, index, onIndexChange }: MediaViewerProps) {
-  const { title, type, ratio, details } = describe(job)
+  const { title, type, ratio, details } = describeJob(job)
   // The requested ratio until the media reports its own.
   const [measured, setMeasured] = useState<{ url: string; ratio: number }>()
 
   const count = job.outputs.length
   const output = index === null ? undefined : job.outputs[index]
-  const isImage = job.settings.kind === "image"
+  const isImage = mediaOf(job.settings.kind) === "image"
   const shown =
     output && measured?.url === output.url ? measured.ratio : parseRatio(ratio)
 
@@ -261,22 +324,30 @@ export function MediaViewer({ job, index, onIndexChange }: MediaViewerProps) {
                     {type} · {formatCredits(job.credits)}
                   </DialogDescription>
                 </div>
-                <DialogClose
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="max-lg:fixed max-lg:top-3 max-lg:right-3 max-lg:bg-secondary"
-                    />
-                  }
-                >
-                  <XIcon />
-                  <span className="sr-only">Close</span>
-                </DialogClose>
+                <div className="flex shrink-0 gap-1.5">
+                  <FavoriteButton job={job} index={index!} variant="ghost" />
+                  <DialogClose
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="max-lg:fixed max-lg:top-3 max-lg:right-3 max-lg:bg-secondary"
+                      />
+                    }
+                  >
+                    <XIcon />
+                    <span className="sr-only">Close</span>
+                  </DialogClose>
+                </div>
               </div>
 
               <ScrollArea className="min-h-0 flex-1">
                 <div className="flex flex-col gap-4">
+                  <Actions
+                    job={job}
+                    index={index!}
+                    onLeave={() => onIndexChange(null)}
+                  />
                   {job.settings.prompt && (
                     <section className="flex flex-col gap-2.5 rounded-[12px] border bg-card p-3.5">
                       <div className="flex items-center justify-between">
@@ -325,7 +396,7 @@ export function MediaViewer({ job, index, onIndexChange }: MediaViewerProps) {
                   className="h-11 rounded-[10px] px-4 text-sm font-semibold"
                 >
                   <Trash2Icon data-icon="inline-start" />
-                  Remove
+                  {count > 1 ? `Remove all ${count}` : "Remove"}
                 </Button>
               </div>
             </aside>

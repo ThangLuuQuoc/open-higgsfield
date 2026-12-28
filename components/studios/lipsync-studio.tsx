@@ -17,7 +17,8 @@ import {
   type AspectRatio,
   type Resolution,
 } from "@/lib/catalog"
-import type { LipsyncSettings } from "@/lib/generation"
+import { useDraft, type DraftSettings } from "@/lib/draft"
+import { refusesFrames, type LipsyncSettings } from "@/lib/generation"
 import {
   LIPSYNC_DELIVERIES,
   LIPSYNC_VOICES,
@@ -25,13 +26,8 @@ import {
   lipsyncMaxChars,
   type LipsyncVoice,
 } from "@/lib/studios"
-import type { Upload } from "@/lib/upload"
-import { cn } from "@/lib/utils"
-
-/** Keeps a setting when the new model offers it, else takes the model's first. */
-function keep<T>(options: readonly T[], current: T) {
-  return options.includes(current) ? current : options[0]
-}
+import { storedFile, type Upload } from "@/lib/upload"
+import { cn, keep } from "@/lib/utils"
 
 function gradient(voice: LipsyncVoice) {
   return {
@@ -46,21 +42,39 @@ function gradient(voice: LipsyncVoice) {
  * under it, Generate at the side.
  */
 export function LipsyncStudio() {
-  const router = useRouter()
-  const [portrait, setPortrait] = useState<Upload | null>(null)
-  const [script, setScript] = useState("")
-  const [voiceId, setVoiceId] = useState(LIPSYNC_VOICES[0].id)
-  const [delivery, setDelivery] = useState(LIPSYNC_DELIVERIES[0].id)
-  const [modelId, setModelId] = useState(LIPSYNC_MODELS[0].id)
-  const [duration, setDuration] = useState(lipsyncDurations(LIPSYNC_MODELS[0])[0])
-  const [aspectRatio, setAspectRatio] = useState<AspectRatio>("9:16")
-  const [resolution, setResolution] = useState<Resolution>("720p")
+  const draft = useDraft("lipsync")
+  return <LipsyncForm key={draft.id} draft={draft.settings} />
+}
 
+function LipsyncForm({ draft }: { draft: DraftSettings<"lipsync"> }) {
+  const router = useRouter()
+  const [portrait, setPortrait] = useState<Upload | null>(() =>
+    draft.portrait ? storedFile(draft.portrait) : null
+  )
+  const [script, setScript] = useState(draft.prompt ?? "")
+  const [voiceId, setVoiceId] = useState(draft.voice ?? LIPSYNC_VOICES[0].id)
+  const [delivery, setDelivery] = useState(
+    draft.delivery ?? LIPSYNC_DELIVERIES[0].id
+  )
+  const [modelId, setModelId] = useState(
+    keep(LIPSYNC_MODELS.map((candidate) => candidate.id), draft.model)
+  )
   const model = getLipsyncModel(modelId)!
+  const [duration, setDuration] = useState(
+    keep(lipsyncDurations(model), draft.duration)
+  )
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>(
+    keep(model.aspectRatios, draft.aspectRatio ?? "9:16")
+  )
+  const [resolution, setResolution] = useState<Resolution>(
+    keep(model.resolutions, draft.resolution ?? "720p")
+  )
+
   const voice = findChoice(LIPSYNC_VOICES, voiceId)!
   const maxChars = lipsyncMaxChars(duration)
   const line = script.trim()
   const tooLong = line.length > maxChars
+  const unreadable = refusesFrames(model, [portrait?.key])
 
   function changeModel(id: string) {
     const next = getLipsyncModel(id)!
@@ -71,7 +85,7 @@ export function LipsyncStudio() {
   }
 
   const settings: LipsyncSettings | null =
-    portrait && line && !tooLong
+    portrait && line && !tooLong && !unreadable
       ? {
           kind: "lipsync",
           prompt: line,
@@ -121,6 +135,12 @@ export function LipsyncStudio() {
               {line.length} / {maxChars}
             </span>
           </div>
+          {unreadable && (
+            <p role="alert" className="text-xs/4 text-destructive">
+              {model.name} reads JPEG and PNG portraits only. Use another
+              picture or another model.
+            </p>
+          )}
           {tooLong && (
             <p role="alert" className="text-xs/4 text-destructive">
               Too long for a {duration}s clip. Shorten the line or add seconds.

@@ -9,10 +9,12 @@ import {
   RESOLUTIONS,
 } from "@/lib/catalog"
 import { editDuration, type VideoEditSettings } from "@/lib/generation"
+import { imagesOf, introduce, spellOut } from "@/lib/mentions"
 import {
   completeGeneration,
   generateVideo,
   loadGeneration,
+  referenceImages,
   referenceUrl,
   reportStep,
   settleFailure,
@@ -25,14 +27,22 @@ const BRIEFS = {
   swap: "OBJECTS SWAP. The output must be the reference clip unchanged, same motion, camera, light and background, except for one element that is replaced.",
 }
 
+/** Who and what the request calls, among the images; empty when none. */
+function introduceCalled({ elements = [], references }: VideoEditSettings) {
+  return elements.length > 0
+    ? introduce(elements, EDIT_MODEL.references.tag, references.length)
+    : ""
+}
+
 /** What the model is told when the director step cannot be used. */
 function fallbackDirection(settings: VideoEditSettings) {
   const subject =
     settings.references.length > 0 ? "the subject from the reference images" : ""
+  const prompt = spellOut(settings.prompt, settings.elements)
 
   return settings.mode === "motion"
-    ? `Recreate the reference video's exact motion, camera movement and timing${subject ? ` with ${subject}` : ""}. ${settings.prompt}`.trim()
-    : `Keep the reference video exactly as it is, but replace the main element${subject ? ` with ${subject}` : ""}. ${settings.prompt}`.trim()
+    ? `Recreate the reference video's exact motion, camera movement and timing${subject ? ` with ${subject}` : ""}. ${prompt}`.trim()
+    : `Keep the reference video exactly as it is, but replace the main element${subject ? ` with ${subject}` : ""}. ${prompt}`.trim()
 }
 
 /**
@@ -43,24 +53,28 @@ function fallbackDirection(settings: VideoEditSettings) {
 async function writeDirection(
   settings: VideoEditSettings,
   clipUrl: string,
-  referenceUrls: string[]
+  imageUrls: string[]
 ) {
+  const request = settings.prompt
+    ? `Request: ${spellOut(settings.prompt, settings.elements)}`
+    : "No written request: use the reference images."
+
   try {
     const { text } = await generateText({
       model: DIRECTOR_MODEL,
-      instructions: `You direct a video-to-video model. You are given a reference clip, optional reference images of characters or objects, and the user's request. ${BRIEFS[settings.mode]} Write one instruction of at most 120 words for the video model. Describe the clip's motion and camera concretely, say exactly what is replaced and by what (refer to the images as "the reference image(s)"), and what must stay. Reply with the instruction only.`,
+      instructions: `You direct a video-to-video model. You are given a reference clip, optional reference images of characters or objects, and the user's request. ${BRIEFS[settings.mode]} Write one instruction of at most 120 words for the video model. Describe the clip's motion and camera concretely, say exactly what is replaced and by what (refer to the images as "the reference image(s)"), and what must stay. When some of the images are introduced by name, use those names, written exactly like that. Reply with the instruction only.`,
       messages: [
         {
           role: "user",
           content: [
             {
               type: "text",
-              text: settings.prompt
-                ? `Request: ${settings.prompt}`
-                : "No written request: use the reference images.",
+              text: [request, introduceCalled(settings)]
+                .filter(Boolean)
+                .join("\n\n"),
             },
             { type: "file", data: new URL(clipUrl), mediaType: "video/mp4" },
-            ...referenceUrls.map((url) => ({
+            ...imageUrls.map((url) => ({
               type: "image" as const,
               image: new URL(url),
             })),
@@ -97,12 +111,20 @@ export const editVideoTask = task({
     }
 
     reportStep(EDIT_STEPS[0])
-    const [clipUrl, ...referenceUrls] = await Promise.all(
-      [settings.clip, ...settings.references].map(referenceUrl)
-    )
+    const [clipUrl, references] = await Promise.all([
+      referenceUrl(settings.clip),
+      referenceImages([...settings.references, ...imagesOf(settings.elements)]),
+    ])
 
     reportStep(EDIT_STEPS[1])
-    const direction = await writeDirection(settings, clipUrl, referenceUrls)
+    const written = await writeDirection(
+      settings,
+      clipUrl,
+      references.map(({ data }) => data)
+    )
+    const direction = [written, introduceCalled(settings)]
+      .filter(Boolean)
+      .join("\n\n")
     log.info("Direction written", { direction })
 
     reportStep(EDIT_STEPS[2])
@@ -111,7 +133,7 @@ export const editVideoTask = task({
       prompt: direction,
       inputReferences: [
         { data: clipUrl, mediaType: "video/mp4" },
-        ...referenceUrls,
+        ...references,
       ],
       duration: editDuration(settings.clipDuration),
       // The new video keeps the clip's shape.

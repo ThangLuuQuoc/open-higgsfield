@@ -39,10 +39,15 @@ I built OpenStudio with Claude Code, starting with the screens in [this Paper fi
 ## ✨ Features
 
 - 🎬 **Cinema Studio** — Pick a genre, camera, lens and camera move for your shot.
+- 🎞️ **Films** — Paste a script, have it split into shots, film each one until you like it and join them into one video.
 - 🎙️ **Lipsync Studio** — Pair a portrait with speech to make a talking video.
-- 📦 **Marketing Studio** — Upload a product photo and choose an ad format.
+- 📦 **Marketing Studio** — Paste a link to a product or add photos of it, get a few scripts to choose from, and pick an ad format.
 - 🎥 **Video editing** — Transfer motion from a reference clip or swap an object.
 - 🖼️ **Image and audio generation** — Generate stills and voiceovers in the same workspace.
+- 🧑‍🎤 **Characters, places and products** — Save them once with a few pictures, then type `@name` in any image, video, cinema or ad prompt to bring them in looking the same.
+- 📚 **Library** — Search everything your organization has made, mark favorites and sort it into folders.
+- 🔁 **Build on a result** — Turn an image into a video, use it as a reference, edit a clip, or open the form that made it, filled in again.
+- 🔍 **Upscaling** — Bring an image to about 4K, or a clip to 1080p or 4K, with Topaz.
 - 👥 **Team credits** — Share a balance across an organization and refund failed generations automatically.
 
 ## 🧱 Built with
@@ -119,6 +124,8 @@ In a second terminal, start the Trigger.dev worker from the same directory.
 ```sh
 npx trigger.dev@4.9.3 dev --env-file .env.local
 ```
+
+Joining the shots of a film needs [FFmpeg](https://ffmpeg.org/download.html) on the machine the worker runs on, with `ffmpeg` and `ffprobe` on its `PATH`. Deployed tasks bring their own.
 
 Open [localhost:3000](http://localhost:3000), sign up and create an organization. It starts without credits: a super-admin of auth-platform puts it on a plan under **Organization plans** in the account menu ([/admin/plans](http://localhost:3000/admin/plans)). Then generate a clip from the Video tab and follow the run in Trigger.dev.
 

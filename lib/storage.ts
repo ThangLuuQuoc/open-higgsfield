@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   ListObjectsV2Command,
@@ -42,13 +43,19 @@ export function extensionFor(contentType: string) {
 export const UPLOADS_ROOT = "uploads/"
 /**
  * Uploads are references for a generation about to start, not a library:
- * each one is deleted this long after it was stored.
+ * each one is deleted this long after it was stored. A generation that starts
+ * keeps its own copy, see `copyReference`.
  */
 export const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000
 
-/** Where an organization's uploads live. Requests may only reference these. */
+/** Where an organization's uploads live. */
 export function uploadPrefix(orgId: string) {
   return `${UPLOADS_ROOT}${orgId}/`
+}
+
+/** Where everything that belongs to one generation lives. */
+function generationPrefix(orgId: string, generationId: string) {
+  return `generations/${orgId}/${generationId}/`
 }
 
 export function outputKey(
@@ -57,7 +64,89 @@ export function outputKey(
   index: number,
   contentType: string
 ) {
-  return `generations/${orgId}/${generationId}/${index}.${extensionFor(contentType)}`
+  return `${generationPrefix(orgId, generationId)}${index}.${extensionFor(contentType)}`
+}
+
+/** Where the pictures of an organization's elements live. */
+function elementPrefix(orgId: string) {
+  return `elements/${orgId}/`
+}
+
+/** Whether a generation's own folder in the bucket holds this file. */
+export function belongsTo(
+  generation: { id: string; orgId: string },
+  key: string
+) {
+  return key.startsWith(generationPrefix(generation.orgId, generation.id))
+}
+
+/**
+ * Whether a file is the organization's: one it uploaded, or one of its
+ * generations' or elements'. Requests may only point at these.
+ */
+export function ownsKey(orgId: string, key: string) {
+  return (
+    !key.includes("..") &&
+    (key.startsWith(uploadPrefix(orgId)) ||
+      key.startsWith(`generations/${orgId}/`) ||
+      key.startsWith(elementPrefix(orgId)))
+  )
+}
+
+/** The generation a stored result came from, or null for any other file. */
+export function generationIdOf(key: string) {
+  return /^generations\/[^/]+\/([0-9a-f-]{36})\/\d+\.\w+$/.exec(key)?.[1] ?? null
+}
+
+/** A file that was asked for and is no longer in the bucket. */
+export class MissingFileError extends Error {}
+
+/** Copies a stored file to `path` plus its own extension; returns that key. */
+async function copyFile(key: string, path: string) {
+  const copy = `${path}.${key.slice(key.lastIndexOf(".") + 1)}`
+
+  try {
+    await getClient().send(
+      new CopyObjectCommand({
+        Bucket: bucket(),
+        CopySource: `${bucket()}/${encodeURI(key)}`,
+        Key: copy,
+      })
+    )
+  } catch (error) {
+    const { name, $metadata } = error as {
+      name?: string
+      $metadata?: { httpStatusCode?: number }
+    }
+    if (name === "NoSuchKey" || $metadata?.httpStatusCode === 404) {
+      throw new MissingFileError(key)
+    }
+    throw error
+  }
+  return copy
+}
+
+/**
+ * Copies a file a new generation works from next to its results, and returns
+ * the copy's key. Uploads are swept after a day and other generations can be
+ * removed; with its own copy a generation can still be made again later.
+ */
+export function copyReference(
+  key: string,
+  generation: { id: string; orgId: string },
+  index: number
+) {
+  const prefix = generationPrefix(generation.orgId, generation.id)
+  return copyFile(key, `${prefix}ref-${index}`)
+}
+
+/** Gives an element its own copy of a picture, for the same reason. */
+export function copyElementImage(
+  key: string,
+  element: { id: string; orgId: string }
+) {
+  const name = `${element.id}/${crypto.randomUUID()}`
+  return copyFile(key, `${elementPrefix(element.orgId)}${name}`)
 }
 
 export async function putObject(key: string, body: Uint8Array, contentType: string) {
@@ -100,6 +189,17 @@ export async function listObjects(prefix: string) {
 
 export async function deleteObject(key: string) {
   await getClient().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }))
+}
+
+/** Removes stored files, logging rather than failing on one that will not go. */
+export async function deleteObjects(keys: string[]) {
+  await Promise.all(
+    keys.map((key) =>
+      deleteObject(key).catch((error) =>
+        console.error("Failed to delete stored file", key, error)
+      )
+    )
+  )
 }
 
 /**

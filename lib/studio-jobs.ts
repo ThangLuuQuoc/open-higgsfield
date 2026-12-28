@@ -1,19 +1,25 @@
 import { getLipsyncModel } from "@/lib/catalog"
 import type {
   CinemaSettings,
+  FilmSettings,
   GenerationSettings,
   LipsyncSettings,
   MarketingSettings,
 } from "@/lib/generation"
 import { CINEMA_CAMERAS, CINEMA_GENRES, findChoice, getAdFormat } from "@/lib/studios"
 
-export type StudioSettings = CinemaSettings | LipsyncSettings | MarketingSettings
+export type StudioSettings =
+  | CinemaSettings
+  | FilmSettings
+  | LipsyncSettings
+  | MarketingSettings
 
 export function isStudioSettings(
   settings: GenerationSettings
 ): settings is StudioSettings {
   return (
     settings.kind === "cinema" ||
+    settings.kind === "film" ||
     settings.kind === "lipsync" ||
     settings.kind === "marketing"
   )
@@ -32,6 +38,16 @@ export function describeStudioJob(settings: StudioSettings) {
           ...size,
           settings.aspectRatio,
           findChoice(CINEMA_CAMERAS, settings.camera)?.name ?? settings.camera,
+        ],
+      }
+    case "film":
+      return {
+        title: `Film · ${settings.prompt}`,
+        type: "Film",
+        specs: [
+          ...size,
+          settings.aspectRatio,
+          `${settings.clips.length} shots`,
         ],
       }
     case "lipsync": {

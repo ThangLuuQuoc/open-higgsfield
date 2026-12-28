@@ -6,8 +6,11 @@ import { DownloadIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 import { ClipPlayer } from "@/components/audio/clip-player"
 import { Rail, StudioLayout } from "@/components/studio/studio-layout"
 import { GenerateButton } from "@/components/studio/generate-button"
+import { JobMenu } from "@/components/studio/job-menu"
 import { formatTimestamp } from "@/components/studio/job-meta"
 import { OptionSelect } from "@/components/studio/option-select"
+import { FavoriteButton } from "@/components/studio/favorite-button"
+import { RecreateButton } from "@/components/studio/recreate-button"
 import { RunStatus } from "@/components/studio/run-status"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -36,9 +39,10 @@ import {
   getVoice,
   toCredits,
 } from "@/lib/catalog"
+import { useDraft, type DraftSettings } from "@/lib/draft"
 import type { AudioSettings, Job } from "@/lib/generation"
 import { removeJob, useJobs } from "@/lib/jobs"
-import { cn } from "@/lib/utils"
+import { cn, keep } from "@/lib/utils"
 
 const clipClass = "flex min-h-33 shrink-0 items-center gap-4.5 rounded-xl border px-4.5 py-4"
 
@@ -66,6 +70,7 @@ function Clip({ job }: { job: Job }) {
         <p className="flex-1 text-[13px]/4.75 text-muted-foreground">
           {job.error} Your credits were refunded.
         </p>
+        <RecreateButton job={job} />
         {remove}
       </li>
     )
@@ -134,7 +139,8 @@ function Clip({ job }: { job: Job }) {
         >
           <DownloadIcon />
         </a>
-        {remove}
+        <FavoriteButton job={job} index={0} />
+        <JobMenu job={job} />
       </div>
     </li>
   )
@@ -142,10 +148,19 @@ function Clip({ job }: { job: Job }) {
 
 /** Text to Speech: a script, a voice and a model, and the clips made so far. */
 export function AudioStudio() {
+  const draft = useDraft("audio")
+  return <SpeechForm key={draft.id} draft={draft.settings} />
+}
+
+function SpeechForm({ draft }: { draft: DraftSettings<"audio"> }) {
   const jobs = useJobs("audio")
-  const [script, setScript] = useState("")
-  const [voice, setVoice] = useState(VOICES[0].id)
-  const [modelId, setModelId] = useState(SPEECH_MODELS[0].id)
+  const [script, setScript] = useState(draft.prompt ?? "")
+  const [voice, setVoice] = useState(
+    keep(VOICES.map((candidate) => candidate.id), draft.voice)
+  )
+  const [modelId, setModelId] = useState(
+    keep(SPEECH_MODELS.map((candidate) => candidate.id), draft.model)
+  )
 
   const model = getSpeechModel(modelId)!
   const settings: AudioSettings = {

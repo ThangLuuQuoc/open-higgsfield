@@ -5,21 +5,37 @@ import {
   getLipsyncModel,
   getSpeechModel,
   getVideoModel,
+  getVideoUpscaleModel,
   EDIT_MODEL,
+  IMAGE_UPSCALE,
 } from "@/lib/catalog"
 import { getAdFormat } from "@/lib/studios"
-import { InsufficientCreditsError, charge, refund } from "@/lib/credits"
+import {
+  InsufficientCreditsError,
+  charge,
+  getBalance,
+  refund,
+} from "@/lib/credits"
 import { getDb, schema } from "@/lib/db"
+import { ElementError } from "@/lib/elements"
+import { FilmError } from "@/lib/films"
 import {
   GENERATION_KINDS,
   creditCost,
-  parseGenerationSettings,
   type GenerationKind,
   type GenerationSettings,
 } from "@/lib/generation"
-import { dispatch, listJobs, saveRunId, toJob } from "@/lib/generations"
+import {
+  adoptFiles,
+  deleteFiles,
+  dispatch,
+  listJobs,
+  parseRequest,
+  saveRunId,
+  toJob,
+} from "@/lib/generations"
 import { requireMember } from "@/lib/server/session"
-import { uploadPrefix } from "@/lib/storage"
+import { MissingFileError } from "@/lib/storage"
 
 /** The line a generation gets in the credit ledger. */
 function describe(settings: GenerationSettings) {
@@ -38,6 +54,16 @@ function describe(settings: GenerationSettings) {
       return `Lipsync Studio · ${getLipsyncModel(settings.model)!.name}`
     case "marketing":
       return `Marketing Studio · ${getAdFormat(settings.format)!.name}`
+    case "image-upscale":
+      return `Upscale image · ${IMAGE_UPSCALE.name}`
+    case "video-upscale":
+      return `Upscale video · ${getVideoUpscaleModel(settings.model)!.name}`
+    case "storyboard":
+      return "Cinema Studio · Storyboard"
+    case "film":
+      return "Cinema Studio · Film"
+    case "ad-ideas":
+      return "Marketing Studio · Scripts"
   }
 }
 
@@ -52,7 +78,7 @@ export async function GET(request: Request) {
   }
 
   return Response.json({
-    jobs: await listJobs(member.orgId, kind as GenerationKind),
+    jobs: await listJobs(member.orgId, member.userId, kind as GenerationKind),
   })
 }
 
@@ -65,16 +91,61 @@ export async function POST(request: Request) {
   if (member.error) return member.error
   const { userId, orgId } = member
 
-  const settings = parseGenerationSettings(
-    await request.json().catch(() => null),
-    uploadPrefix(orgId)
-  )
-  if (!settings) {
+  let parsed
+  try {
+    parsed = await parseRequest(orgId, await request.json().catch(() => null))
+  } catch (error) {
+    const code =
+      error instanceof ElementError
+        ? "elements"
+        : error instanceof FilmError
+          ? "film"
+          : null
+    if (!code) throw error
+    const { message } = error as Error
+    return Response.json({ error: message, code }, { status: 409 })
+  }
+  if (!parsed) {
     return Response.json({ error: "Invalid settings." }, { status: 400 })
   }
 
-  const credits = creditCost(settings)
+  const { settings: asked, filmId, shotId } = parsed
+  const credits = creditCost(asked)
   const db = getDb()
+  const insufficient = (error: InsufficientCreditsError) =>
+    Response.json(
+      { error: error.message, code: "insufficient_credits" },
+      { status: 402 }
+    )
+
+  // The charge below checks this again, and has the last word. Here it only
+  // saves copying files for a generation that cannot start.
+  const balance = await getBalance(orgId)
+  if (balance < credits) {
+    return insufficient(new InsufficientCreditsError(balance, credits))
+  }
+
+  const id = crypto.randomUUID()
+  let settings: GenerationSettings
+  try {
+    settings = await adoptFiles({ id, orgId }, asked)
+  } catch (error) {
+    if (error instanceof MissingFileError) {
+      return Response.json(
+        {
+          error:
+            "A file this uses is no longer stored. Remove it and add it again.",
+        },
+        { status: 409 }
+      )
+    }
+    console.error("Failed to copy the references of a generation", error)
+    return Response.json(
+      { error: "Could not start the generation. You were not charged." },
+      { status: 502 }
+    )
+  }
+  const dropFiles = () => deleteFiles({ id, orgId, outputs: [], settings })
 
   let created
   try {
@@ -82,7 +153,16 @@ export async function POST(request: Request) {
     created = await db.transaction(async (tx) => {
       const [row] = await tx
         .insert(schema.generations)
-        .values({ orgId, userId, kind: settings.kind, settings, credits })
+        .values({
+          id,
+          orgId,
+          userId,
+          kind: settings.kind,
+          settings,
+          credits,
+          filmId,
+          shotId,
+        })
         .returning()
       await charge(tx, {
         orgId,
@@ -94,12 +174,8 @@ export async function POST(request: Request) {
       return row
     })
   } catch (error) {
-    if (error instanceof InsufficientCreditsError) {
-      return Response.json(
-        { error: error.message, code: "insufficient_credits" },
-        { status: 402 }
-      )
-    }
+    await dropFiles()
+    if (error instanceof InsufficientCreditsError) return insufficient(error)
     console.error("Failed to record generation", error)
     return Response.json(
       { error: "Could not start the generation." },
@@ -121,6 +197,7 @@ export async function POST(request: Request) {
           .delete(schema.generations)
           .where(eq(schema.generations.id, created.id))
       })
+      .then(dropFiles)
       .catch((error) => console.error("Failed to undo generation", error))
     return Response.json(
       { error: "Could not start the generation. You were not charged." },

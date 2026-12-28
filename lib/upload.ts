@@ -1,5 +1,7 @@
 "use client"
 
+import { fileUrl } from "@/lib/media"
+
 /** A file the member attached: where it was stored, and a local preview. */
 export type Upload = {
   key: string
@@ -7,6 +9,11 @@ export type Upload = {
   name: string
   /** Length in seconds, for clips. */
   duration?: number
+}
+
+/** A file already stored, such as an earlier result, as a form holds one. */
+export function storedFile(key: string, duration?: number): Upload {
+  return { key, previewUrl: fileUrl(key), name: "From your library", duration }
 }
 
 function readDuration(url: string) {

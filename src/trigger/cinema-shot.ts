@@ -4,6 +4,7 @@ import { log } from "./log"
 
 import { CINEMA_MODEL, DIRECTOR_MODEL, RESOLUTIONS } from "@/lib/catalog"
 import type { CinemaSettings } from "@/lib/generation"
+import { imagesOf, introduce, keepNames, spellOut } from "@/lib/mentions"
 import {
   CINEMA_APERTURES,
   CINEMA_CAMERAS,
@@ -19,6 +20,7 @@ import {
   completeGeneration,
   generateVideo,
   loadGeneration,
+  referenceImages,
   referenceUrl,
   reportStep,
   settleFailure,
@@ -44,14 +46,14 @@ function rig(settings: CinemaSettings) {
  * used as written, with the rig listed under it.
  */
 async function writeShot(settings: CinemaSettings, directions: string[]) {
-  const fallback = [settings.prompt, ...directions].join("\n\n")
+  const scene = spellOut(settings.prompt, settings.elements)
+  const fallback = [scene, ...directions].join("\n\n")
 
   try {
     const { text } = await generateText({
       model: DIRECTOR_MODEL,
-      instructions:
-        "You are a cinematographer writing the prompt for a text-to-video model. You are given a scene and the rig chosen for it. Write one shot description of at most 110 words that stages the scene with exactly that rig: name the camera format, lens, focal length, aperture, camera movement and lighting that were chosen, and let the genre set pacing and mood. Decide yourself whatever was not chosen. Keep every detail of the scene. Reply with the shot description only.",
-      prompt: `Scene: ${settings.prompt}\n\nRig:\n${directions.map((line) => `- ${line}`).join("\n")}`,
+      instructions: `You are a cinematographer writing the prompt for a text-to-video model. You are given a scene and the rig chosen for it. Write one shot description of at most 110 words that stages the scene with exactly that rig: name the camera format, lens, focal length, aperture, camera movement and lighting that were chosen, and let the genre set pacing and mood. Decide yourself whatever was not chosen. Keep every detail of the scene.${keepNames(settings.elements)} Reply with the shot description only.`,
+      prompt: `Scene: ${scene}\n\nRig:\n${directions.map((line) => `- ${line}`).join("\n")}`,
     })
     return text.trim() || fallback
   } catch (error) {
@@ -78,13 +80,19 @@ export const cinemaShotTask = task({
     }
 
     reportStep(CINEMA_STEPS[0])
-    const text = await writeShot(settings, rig(settings))
+    const called = settings.elements ?? []
+    const shot = await writeShot(settings, rig(settings))
+    const text =
+      called.length > 0
+        ? `${shot}\n\n${introduce(called, CINEMA_MODEL.references.tag)}`
+        : shot
     log.info("Shot written", { text })
 
     reportStep(CINEMA_STEPS[1])
     const startFrame = settings.startFrame
       ? await referenceUrl(settings.startFrame)
       : undefined
+    const references = await referenceImages(imagesOf(called))
 
     const video = await generateVideo({
       model: CINEMA_MODEL.id,
@@ -94,6 +102,7 @@ export const cinemaShotTask = task({
       // With a start frame the shot takes its shape from it.
       aspectRatio: startFrame ? "adaptive" : settings.aspectRatio,
       prompt: startFrame ? { image: startFrame, text } : text,
+      ...(references.length > 0 && { inputReferences: references }),
     })
 
     reportStep(CINEMA_STEPS[2])

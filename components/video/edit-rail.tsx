@@ -3,6 +3,11 @@
 import { useState } from "react"
 import Image from "next/image"
 
+import {
+  CalledElements,
+  MentionButton,
+  useMentions,
+} from "@/components/elements/use-mentions"
 import { Rail } from "@/components/studio/studio-layout"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { UploadSlot } from "@/components/studio/upload-slot"
@@ -17,16 +22,19 @@ import { RailTabs } from "@/components/video/rail-tabs"
 import {
   EDIT_CLIP_SECONDS,
   EDIT_MAX_REFERENCES,
+  EDIT_MODEL,
   EDIT_MODES,
-  RESOLUTIONS,
   type EditMode,
   type Resolution,
 } from "@/lib/catalog"
-import type { VideoEditSettings } from "@/lib/generation"
-import type { Upload } from "@/lib/upload"
+import { useDraft, type DraftSettings } from "@/lib/draft"
+import {
+  callElements,
+  creditCost,
+  type VideoEditSettings,
+} from "@/lib/generation"
+import { storedFile, type Upload } from "@/lib/upload"
 import { cn } from "@/lib/utils"
-
-const resolutions = Object.keys(RESOLUTIONS) as Resolution[]
 
 function checkClip(duration: number | undefined) {
   if (duration === undefined || !Number.isFinite(duration)) {
@@ -70,16 +78,29 @@ function Step({
  * objects to bring in, optionally describe the change, and generate.
  */
 export function EditRail() {
-  const [mode, setMode] = useState<EditMode>("motion")
-  const [clip, setClip] = useState<Upload | null>(null)
-  const [references, setReferences] = useState<Upload[]>([])
-  const [prompt, setPrompt] = useState("")
-  const [resolution, setResolution] = useState<Resolution>("720p")
+  const draft = useDraft("video-edit")
+  return <EditForm key={draft.id} draft={draft.settings} />
+}
+
+function EditForm({ draft }: { draft: DraftSettings<"video-edit"> }) {
+  const [mode, setMode] = useState<EditMode>(draft.mode ?? "motion")
+  const [clip, setClip] = useState<Upload | null>(() =>
+    draft.clip ? storedFile(draft.clip, draft.clipDuration) : null
+  )
+  const [references, setReferences] = useState<Upload[]>(() =>
+    (draft.references ?? []).map((key) => storedFile(key))
+  )
+  const [prompt, setPrompt] = useState(draft.prompt ?? "")
+  const [resolution, setResolution] = useState<Resolution>(
+    draft.resolution ?? "720p"
+  )
+
+  const mentions = useMentions(prompt, setPrompt)
 
   const activeMode = EDIT_MODES.find((candidate) => candidate.id === mode)!
   const ready = clip && (prompt.trim() || references.length > 0)
 
-  const settings: VideoEditSettings | null = ready
+  const base: VideoEditSettings | null = ready
     ? {
         kind: "video-edit",
         mode,
@@ -90,6 +111,9 @@ export function EditRail() {
         resolution,
       }
     : null
+  const { settings, problem } = base
+    ? callElements(base, mentions.called)
+    : { settings: null, problem: null }
 
   return (
     <Rail>
@@ -187,16 +211,23 @@ export function EditRail() {
         </InputGroupAddon>
         <InputGroupTextarea
           id="edit-prompt"
-          value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
+          {...mentions.field}
           placeholder={
             mode === "motion"
-              ? "Describe the new cast, scene or look"
-              : "Say what to replace, and with what"
+              ? "Describe the new cast, scene or look. Type @ to bring in a character."
+              : "Say what to replace, and with what. Type @ to bring in a product."
           }
           className="px-3 py-1.5 text-sm/5.25 placeholder:text-faint md:text-sm/5.25"
         />
+        <InputGroupAddon align="block-end" className="px-3 pb-3">
+          <MentionButton
+            onStart={mentions.start}
+            className="ml-auto size-7 rounded-md"
+          />
+        </InputGroupAddon>
       </InputGroup>
+      {mentions.list}
+      <CalledElements mentions={mentions} problem={problem} />
 
       <ToggleGroup
         value={[resolution]}
@@ -206,7 +237,7 @@ export function EditRail() {
         aria-label="Quality"
         className="w-full shrink-0"
       >
-        {resolutions.map((value) => (
+        {EDIT_MODEL.resolutions.map((value) => (
           <ToggleGroupItem
             key={value}
             value={value}
@@ -217,7 +248,10 @@ export function EditRail() {
         ))}
       </ToggleGroup>
 
-      <GenerateButton settings={settings} />
+      <GenerateButton
+        settings={problem ? null : settings}
+        estimate={settings ? creditCost(settings) : undefined}
+      />
     </Rail>
   )
 }

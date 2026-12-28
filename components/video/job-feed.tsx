@@ -1,9 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { CheckIcon, DownloadIcon, PlayIcon, TriangleAlertIcon } from "lucide-react"
+import { CheckIcon, PlayIcon, TriangleAlertIcon } from "lucide-react"
 
-import { buttonVariants } from "@/components/ui/button"
 import {
   Empty,
   EmptyDescription,
@@ -15,6 +14,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { JobMeta } from "@/components/studio/job-meta"
 import { MediaViewer } from "@/components/studio/media-viewer"
 import { RunStatus } from "@/components/studio/run-status"
+import { TileButtons } from "@/components/studio/tile-buttons"
 import { EDIT_MODES, EDIT_STEPS, getVideoModel } from "@/lib/catalog"
 import { editDuration, type Job } from "@/lib/generation"
 import { useJobs } from "@/lib/jobs"
@@ -140,16 +140,7 @@ function JobFrame({ job }: { job: Job }) {
           </span>
         </button>
         <MediaViewer job={job} index={viewing} onIndexChange={setViewing} />
-        <a
-          href={`${output.url}&download`}
-          aria-label="Download"
-          className={cn(
-            buttonVariants({ variant: "secondary", size: "icon" }),
-            "absolute top-3 right-3 rounded-md bg-background/60"
-          )}
-        >
-          <DownloadIcon />
-        </a>
+        <TileButtons job={job} className="top-3 right-3" />
       </div>
     )
   }

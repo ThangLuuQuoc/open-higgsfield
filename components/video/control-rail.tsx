@@ -6,6 +6,11 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { PencilIcon, SparklesIcon, Volume1Icon, VolumeXIcon } from "lucide-react"
 
+import {
+  CalledElements,
+  MentionButton,
+  useMentions,
+} from "@/components/elements/use-mentions"
 import { Rail } from "@/components/studio/studio-layout"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
@@ -25,35 +30,56 @@ import {
   type AspectRatio,
   type Resolution,
 } from "@/lib/catalog"
-import type { VideoSettings } from "@/lib/generation"
-import type { Upload } from "@/lib/upload"
+import { useDraft, type DraftSettings } from "@/lib/draft"
+import {
+  callElements,
+  creditCost,
+  refusesFrames,
+  type VideoSettings,
+} from "@/lib/generation"
+import { storedFile, type Upload } from "@/lib/upload"
 import { useSelectedPreset } from "@/lib/video-draft"
-import { cn } from "@/lib/utils"
+import { cn, keep } from "@/lib/utils"
 
 const promptToggleClass =
   "rounded-md bg-secondary text-xs font-semibold text-foreground aria-pressed:bg-secondary"
 
-/** Keeps a setting when the new model offers it, else takes the model's first. */
-function keep<T>(options: readonly T[], current: T) {
-  return options.includes(current) ? current : options[0]
-}
-
 /** The generation controls shared by every Create Video screen. */
 export function ControlRail() {
+  const draft = useDraft("video")
+  return <ControlForm key={draft.id} draft={draft.settings} />
+}
+
+function ControlForm({ draft }: { draft: DraftSettings<"video"> }) {
   const router = useRouter()
   const preset = useSelectedPreset()
-  const [prompt, setPrompt] = useState("")
-  const [enhance, setEnhance] = useState(true)
-  const [audio, setAudio] = useState(true)
-  const [modelId, setModelId] = useState(VIDEO_MODELS[0].id)
-  const [duration, setDuration] = useState(5)
-  const [aspectRatio, setAspectRatio] = useState<AspectRatio>("16:9")
-  const [resolution, setResolution] = useState<Resolution>("720p")
-  const [startFrame, setStartFrame] = useState<Upload | null>(null)
-  const [endFrame, setEndFrame] = useState<Upload | null>(null)
-
+  const [prompt, setPrompt] = useState(draft.prompt ?? "")
+  const [enhance, setEnhance] = useState(draft.enhance ?? true)
+  const [audio, setAudio] = useState(draft.audio ?? true)
+  const [modelId, setModelId] = useState(
+    keep(VIDEO_MODELS.map((candidate) => candidate.id), draft.model)
+  )
   const model = VIDEO_MODELS.find((candidate) => candidate.id === modelId)!
+  const [duration, setDuration] = useState(
+    keep(model.durations, draft.duration ?? 5)
+  )
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>(
+    keep(model.aspectRatios, draft.aspectRatio ?? "16:9")
+  )
+  const [resolution, setResolution] = useState<Resolution>(
+    keep(model.resolutions, draft.resolution ?? "720p")
+  )
+  const [startFrame, setStartFrame] = useState<Upload | null>(() =>
+    draft.startFrame ? storedFile(draft.startFrame) : null
+  )
+  const [endFrame, setEndFrame] = useState<Upload | null>(() =>
+    draft.endFrame ? storedFile(draft.endFrame) : null
+  )
+
+  const mentions = useMentions(prompt, setPrompt)
+
   const takesEndFrame = model.frames === "start-and-end"
+  const unreadable = refusesFrames(model, [startFrame?.key, endFrame?.key])
 
   function changeModel(id: string) {
     const next = VIDEO_MODELS.find((candidate) => candidate.id === id)!
@@ -64,7 +90,7 @@ export function ControlRail() {
     if (next.frames !== "start-and-end") setEndFrame(null)
   }
 
-  const settings: VideoSettings = {
+  const base: VideoSettings = {
     kind: "video",
     prompt,
     model: model.id,
@@ -78,6 +104,7 @@ export function ControlRail() {
     // An end frame only counts once there is a start frame to pair it with.
     endFrame: startFrame ? endFrame?.key : undefined,
   }
+  const { settings, problem } = callElements(base, mentions.called)
 
   return (
     <Rail>
@@ -129,6 +156,13 @@ export function ControlRail() {
         />
       </div>
 
+      {unreadable && (
+        <p role="alert" className="shrink-0 text-xs/4.5 text-destructive">
+          {model.name} reads JPEG and PNG frames only. Use another image or
+          another model.
+        </p>
+      )}
+
       <InputGroup className="min-h-42 shrink-0 rounded-xl">
         <InputGroupAddon align="block-start" className="px-3 pt-3">
           <Label htmlFor="prompt" className="text-xs/4 text-muted-foreground">
@@ -137,9 +171,8 @@ export function ControlRail() {
         </InputGroupAddon>
         <InputGroupTextarea
           id="prompt"
-          value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
-          placeholder="Describe your video, like “A woman walking through a neon-lit city”"
+          {...mentions.field}
+          placeholder="Describe your video, like “A woman walking through a neon-lit city”. Type @ to bring in a character."
           className="px-3 py-1.5 text-sm/5.25 placeholder:text-faint md:text-sm/5.25"
         />
         <InputGroupAddon align="block-end" className="gap-1.5 px-3 pb-3">
@@ -163,8 +196,14 @@ export function ControlRail() {
             {audio ? <Volume1Icon /> : <VolumeXIcon />}
             {audio ? "Audio on" : "Audio off"}
           </Toggle>
+          <MentionButton
+            onStart={mentions.start}
+            className="ml-auto size-7 rounded-md"
+          />
         </InputGroupAddon>
       </InputGroup>
+      {mentions.list}
+      <CalledElements mentions={mentions} problem={problem} />
 
       <OptionSelect
         stacked
@@ -207,8 +246,8 @@ export function ControlRail() {
       </div>
 
       <GenerateButton
-        settings={prompt.trim() ? settings : null}
-        estimate={toCredits(duration * model.usdPerSecond(resolution, audio))}
+        settings={prompt.trim() && !unreadable && !problem ? settings : null}
+        estimate={creditCost(settings)}
         onStarted={() => router.push("/video/history")}
       />
     </Rail>

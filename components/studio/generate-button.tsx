@@ -10,20 +10,34 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { formatCredits } from "@/lib/catalog"
 import { useCredits } from "@/lib/credits-store"
-import { creditCost, type GenerationSettings } from "@/lib/generation"
+import type { FilmRequest } from "@/lib/film"
+import {
+  creditCost,
+  type GenerationSettings,
+  type Job,
+} from "@/lib/generation"
 import { StartError, startJob } from "@/lib/jobs"
 import { cn } from "@/lib/utils"
 
 type GenerateButtonProps = {
   /** The request as it stands, or null while it is incomplete. */
-  settings: GenerationSettings | null
+  settings?: GenerationSettings | null
+  /** The film it is for. */
+  film?: FilmRequest
+  /** Several requests to start one after the other, in place of `settings`. */
+  batch?: { settings: GenerationSettings; film?: FilmRequest }[]
   /** Cost to show while `settings` is still incomplete. */
   estimate?: number
-  onStarted?: () => void
+  /** Given the job that started, or the last one of a batch. */
+  onStarted?: (job: Job) => void
+  /** What the button says, when it does something other than generate. */
+  label?: string
   /** Puts the cost on its own line, for the tall button in the image bar. */
   tall?: boolean
   /** One row with no balance under it, for a button that sits in a toolbar. */
   inline?: boolean
+  /** For something already made once: it should not call for attention. */
+  quiet?: boolean
   className?: string
 }
 
@@ -33,10 +47,14 @@ type GenerateButtonProps = {
  */
 export function GenerateButton({
   settings,
+  film,
+  batch,
   estimate,
   onStarted,
+  label = "Generate",
   tall = false,
   inline = false,
+  quiet = false,
   className,
 }: GenerateButtonProps) {
   const { isLoaded, isSignedIn, openSignIn } = useAuth()
@@ -44,11 +62,15 @@ export function GenerateButton({
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<StartError | null>(null)
 
-  const cost = settings ? creditCost(settings) : estimate
+  const requests = batch ?? (settings ? [{ settings, film }] : [])
+  const cost =
+    requests.length > 0
+      ? requests.reduce((sum, request) => sum + creditCost(request.settings), 0)
+      : estimate
   const short = balance !== null && cost !== undefined && balance < cost
 
   async function generate() {
-    if (!settings) return
+    if (requests.length === 0) return
     if (!isSignedIn) {
       openSignIn()
       return
@@ -57,12 +79,16 @@ export function GenerateButton({
     setStarting(true)
     setError(null)
     try {
-      await startJob(settings)
-      onStarted?.()
+      let job: Job | undefined
+      for (const request of requests) {
+        job = await startJob(request.settings, request.film)
+      }
+      if (job) onStarted?.(job)
     } catch (cause) {
       // A StartError is the server saying no; anything else is a bug.
       if (!(cause instanceof StartError)) {
-        Sentry.captureException(cause, { tags: { feature: "generate", kind: settings.kind } })
+        const { kind } = requests[0].settings
+        Sentry.captureException(cause, { tags: { feature: "generate", kind } })
       }
       setError(
         cause instanceof StartError
@@ -79,14 +105,16 @@ export function GenerateButton({
   return (
     <div className={cn("flex shrink-0 flex-col gap-2", tall && "sm:w-37.5", className)}>
       <Button
+        variant={quiet ? "secondary" : "default"}
         onClick={generate}
         // Until the account loads there is no telling whether to sign in or generate.
-        disabled={!isLoaded || starting || !settings}
+        disabled={!isLoaded || starting || requests.length === 0}
         className={cn(
-          "mb-0.75 shrink-0 text-[15px] font-semibold shadow-[0_3px_0_var(--color-primary-shadow)]",
+          "mb-0.75 shrink-0 text-[15px] font-semibold",
+          !quiet && "shadow-[0_3px_0_var(--color-primary-shadow)]",
           tall
             ? "rounded-[14px] max-sm:h-12 max-sm:gap-2.5 sm:h-auto sm:flex-1 sm:flex-col sm:gap-1"
-            : cn("h-12 gap-2.5 rounded-[12px]", inline && "h-10.5 px-5.5")
+            : cn("h-12 gap-2.5 rounded-[12px]", inline && "h-10.5 px-4.5")
         )}
       >
         {starting ? (
@@ -95,11 +123,11 @@ export function GenerateButton({
             Starting
           </>
         ) : (
-          "Generate"
+          label
         )}
         {cost !== undefined && (
           <span className={cn("flex items-center gap-1", tall && "text-[13px]")}>
-            <SparkleIcon data-icon="inline-start" className="fill-current" />
+            <SparkleIcon className="fill-current" />
             {tall ? formatCredits(cost) : cost.toLocaleString()}
           </span>
         )}

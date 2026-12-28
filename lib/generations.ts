@@ -1,17 +1,49 @@
 import { auth, idempotencyKeys, runs, tasks } from "@trigger.dev/sdk"
-import { and, desc, eq, isNull, or } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 
 import { refund } from "@/lib/credits"
 import { getDb, schema } from "@/lib/db"
 import type { GenerationRow } from "@/lib/db/schema"
-import { TASK_IDS, type GenerationKind, type Job } from "@/lib/generation"
-import { deleteObject } from "@/lib/storage"
+import { resolveElements } from "@/lib/elements"
+import { joinTakes, readFilmLink } from "@/lib/films"
+import {
+  TASK_IDS,
+  filesOf,
+  mapFiles,
+  parseGenerationSettings,
+  upscaleSettings,
+  type GenerationKind,
+  type GenerationSettings,
+  type Job,
+} from "@/lib/generation"
+import {
+  LIBRARY_KINDS,
+  MEDIA_KINDS,
+  type LibraryPage,
+  type Media,
+} from "@/lib/media"
+import {
+  belongsTo,
+  copyReference,
+  deleteObjects,
+  generationIdOf,
+  ownsKey,
+} from "@/lib/storage"
 
 /** How long a pending row may go without a run before one is looked for. */
 const DISPATCH_GRACE_MS = 2 * 60 * 1000
 
+/** How many generations the library shows at a time. */
+const LIBRARY_PAGE = 48
+
+/** How many of the generations made for a film are looked at. */
+const FILM_JOBS = 300
+
 /** Shapes a row for the browser, with a token to follow it while it runs. */
-export async function toJob(row: GenerationRow): Promise<Job> {
+export async function toJob(
+  row: GenerationRow,
+  favorites: number[] = []
+): Promise<Job> {
   const pending = row.status === "pending" && row.runId
 
   return {
@@ -22,7 +54,12 @@ export async function toJob(row: GenerationRow): Promise<Job> {
     createdAt: row.createdAt.getTime(),
     status: row.status,
     error: row.error ?? undefined,
+    favorites,
+    folderId: row.folderId,
+    filmId: row.filmId,
+    shotId: row.shotId,
     outputs: row.outputs.map((output, index) => ({
+      key: output.key,
       url: `/api/generations/${row.id}/file?i=${index}`,
       contentType: output.contentType,
     })),
@@ -77,7 +114,7 @@ export async function saveRunId(id: string, runId: string) {
  * reconciler can both call it.
  */
 export async function failGeneration(id: string, message: string) {
-  return getDb().transaction(async (tx) => {
+  const failed = await getDb().transaction(async (tx) => {
     const [failed] = await tx
       .update(schema.generations)
       .set({ status: "error", error: message, completedAt: new Date() })
@@ -94,6 +131,8 @@ export async function failGeneration(id: string, message: string) {
     }
     return failed
   })
+  if (failed?.removedAt) await deleteFiles(failed)
+  return failed
 }
 
 /**
@@ -139,8 +178,43 @@ async function reconcile(row: GenerationRow): Promise<GenerationRow> {
   }
 }
 
+/** Brings pending rows up to date and shapes them all for one member. */
+async function toJobs(rows: GenerationRow[], userId: string) {
+  const [reconciled, marks] = await Promise.all([
+    Promise.all(rows.map(reconcile)),
+    rows.length === 0
+      ? []
+      : getDb()
+          .select()
+          .from(schema.favorites)
+          .where(
+            and(
+              eq(schema.favorites.userId, userId),
+              inArray(
+                schema.favorites.generationId,
+                rows.map((row) => row.id)
+              )
+            )
+          ),
+  ])
+
+  const favorites = new Map<string, number[]>()
+  for (const { generationId, output } of marks) {
+    favorites.set(generationId, [...(favorites.get(generationId) ?? []), output])
+  }
+  return Promise.all(
+    reconciled
+      .filter((row) => !row.removedAt)
+      .map((row) => toJob(row, favorites.get(row.id)))
+  )
+}
+
 /** An organization's generations of one kind, newest first. */
-export async function listJobs(orgId: string, kind: GenerationKind) {
+export async function listJobs(
+  orgId: string,
+  userId: string,
+  kind: GenerationKind
+) {
   const rows = await getDb()
     .select()
     .from(schema.generations)
@@ -158,17 +232,215 @@ export async function listJobs(orgId: string, kind: GenerationKind) {
     .orderBy(desc(schema.generations.createdAt))
     .limit(100)
 
-  const reconciled = await Promise.all(rows.map(reconcile))
-  return Promise.all(reconciled.filter((row) => !row.removedAt).map(toJob))
+  return toJobs(rows, userId)
 }
 
-/** Removes stored files, logging rather than failing on one that will not go. */
-export async function deleteOutputs(row: Pick<GenerationRow, "outputs">) {
-  await Promise.all(
-    row.outputs.map((output) =>
-      deleteObject(output.key).catch((error) =>
-        console.error("Failed to delete stored file", output.key, error)
+/** What was generated for one film, newest first, whatever the kind. */
+export async function listFilmJobs(
+  orgId: string,
+  userId: string,
+  filmId: string
+) {
+  const rows = await getDb()
+    .select()
+    .from(schema.generations)
+    .where(
+      and(
+        eq(schema.generations.orgId, orgId),
+        eq(schema.generations.filmId, filmId),
+        or(
+          isNull(schema.generations.removedAt),
+          eq(schema.generations.status, "pending")
+        )
       )
     )
+    .orderBy(desc(schema.generations.createdAt))
+    .limit(FILM_JOBS)
+
+  return toJobs(rows, userId)
+}
+
+export type LibraryFilter = {
+  media?: Media
+  /** Words to look for in the prompt, or in the name of the product. */
+  query?: string
+  folderId?: string
+  /** Only what this member marked. */
+  favorites?: boolean
+  /** Where the previous page ended. */
+  cursor?: { createdAt: string; id: string }
+}
+
+/** One page of everything the organization has made, newest first. */
+export async function listLibrary(
+  orgId: string,
+  userId: string,
+  { media, query, folderId, favorites, cursor }: LibraryFilter
+): Promise<LibraryPage> {
+  const { generations, favorites: marks } = schema
+  const db = getDb()
+
+  const rows = await db
+    .select({
+      row: generations,
+      // As text: a JavaScript date would drop the microseconds, and with them
+      // the exact place the next page starts from.
+      createdAt: sql<string>`${generations.createdAt}::text`,
+    })
+    .from(generations)
+    .where(
+      and(
+        eq(generations.orgId, orgId),
+        isNull(generations.removedAt),
+        inArray(
+          generations.kind,
+          media ? [...MEDIA_KINDS[media]] : LIBRARY_KINDS
+        ),
+        folderId ? eq(generations.folderId, folderId) : undefined,
+        query
+          ? sql`concat_ws(' ', ${generations.settings}->>'prompt', ${generations.settings}#>>'{product,name}') ilike ${`%${query.replace(/[\\%_]/g, "\\$&")}%`}`
+          : undefined,
+        favorites
+          ? inArray(
+              generations.id,
+              db
+                .select({ id: marks.generationId })
+                .from(marks)
+                .where(eq(marks.userId, userId))
+            )
+          : undefined,
+        cursor &&
+          sql`(${generations.createdAt}, ${generations.id}) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)`
+      )
+    )
+    .orderBy(desc(generations.createdAt), desc(generations.id))
+    // One more than a page, to know whether another one follows.
+    .limit(LIBRARY_PAGE + 1)
+
+  const page = rows.slice(0, LIBRARY_PAGE)
+  const last = page.at(-1)
+  return {
+    jobs: await toJobs(
+      page.map(({ row }) => row),
+      userId
+    ),
+    nextCursor:
+      rows.length > LIBRARY_PAGE && last
+        ? `${last.createdAt}_${last.row.id}`
+        : null,
+  }
+}
+
+/** One stored result of the organization's, by its key. */
+async function findOutput(orgId: string, key: string) {
+  const id = generationIdOf(key)
+  if (!id || !ownsKey(orgId, key)) return null
+
+  const [row] = await getDb()
+    .select()
+    .from(schema.generations)
+    .where(
+      and(eq(schema.generations.id, id), eq(schema.generations.orgId, orgId))
+    )
+  return row?.outputs.some((output) => output.key === key) ? row : null
+}
+
+/** What to generate, and the film it is for, if any. */
+type GenerationRequest = {
+  settings: GenerationSettings
+  filmId: string | null
+  shotId: string | null
+}
+
+/**
+ * Validates what a member asked to generate; null when it is malformed. Work
+ * on a film names the film, and its shots by the generations that made them;
+ * throws `FilmError` when one of those is gone. See also `parseSettings`.
+ */
+export async function parseRequest(
+  orgId: string,
+  body: unknown
+): Promise<GenerationRequest | null> {
+  if (typeof body !== "object" || body === null) return null
+  const { kind, film } = body as Record<string, unknown>
+  const filmed = kind === "cinema" || kind === "storyboard" || kind === "film"
+  const link = filmed ? await readFilmLink(orgId, film) : null
+  // Only a shot can also be made on its own.
+  if (!link && (kind === "storyboard" || kind === "film")) return null
+
+  const settings =
+    link && kind === "film"
+      ? await joinTakes(orgId, link.film, link.takes)
+      : await parseSettings(orgId, body)
+  return (
+    settings && {
+      settings,
+      filmId: link?.film.id ?? null,
+      shotId: (kind === "cinema" && link?.shotId) || null,
+    }
   )
+}
+
+/**
+ * An upscale names only the result to enlarge: its length and size, which set
+ * the price, are read from the generation that made it. What a prompt calls
+ * with @ is read from the database too; throws `ElementError` when that will
+ * not work.
+ */
+async function parseSettings(
+  orgId: string,
+  body: object
+): Promise<GenerationSettings | null> {
+  const { kind, source, model, resolution } = body as Record<string, unknown>
+  if (kind === "image-upscale" || kind === "video-upscale") {
+    if (typeof source !== "string") return null
+    const made = await findOutput(orgId, source)
+    const settings =
+      made && upscaleSettings(made.settings, { source, model, resolution })
+    // What was made decides the kind; anything else was not what was asked.
+    return settings?.kind === kind ? settings : null
+  }
+
+  const settings = parseGenerationSettings(body, (key) => ownsKey(orgId, key))
+  return (
+    settings &&
+    resolveElements(orgId, settings, (body as { elements?: unknown }).elements)
+  )
+}
+
+/**
+ * Gives a generation about to start its own copy of every file it works from,
+ * and returns the settings pointing at those. Throws `MissingFileError` when
+ * one is gone; whatever was copied by then is removed again.
+ */
+export async function adoptFiles(
+  generation: { id: string; orgId: string },
+  settings: GenerationSettings
+) {
+  const keys = [...new Set(filesOf(settings))]
+  const copies = await Promise.allSettled(
+    keys.map((key, index) => copyReference(key, generation, index))
+  )
+  const copied = new Map(
+    copies.flatMap((copy, index) =>
+      copy.status === "fulfilled" ? [[keys[index], copy.value] as const] : []
+    )
+  )
+
+  const failed = copies.find((copy) => copy.status === "rejected")
+  if (failed) {
+    await deleteObjects([...copied.values()])
+    throw failed.reason
+  }
+  return mapFiles(settings, (key) => copied.get(key)!)
+}
+
+/** Removes a generation's results and its copies of what it was made from. */
+export async function deleteFiles(
+  row: Pick<GenerationRow, "id" | "orgId" | "outputs" | "settings">
+) {
+  await deleteObjects([
+    ...row.outputs.map((output) => output.key),
+    ...filesOf(row.settings).filter((key) => belongsTo(row, key)),
+  ])
 }

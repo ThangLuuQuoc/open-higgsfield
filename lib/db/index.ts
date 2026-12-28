@@ -23,4 +23,9 @@ export function getDb() {
   return (globalForDb.__db ??= connect())
 }
 
+/** Postgres refuses anything else as an id, with an error instead of no rows. */
+export function isUuid(value: string) {
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+}
+
 export { schema }

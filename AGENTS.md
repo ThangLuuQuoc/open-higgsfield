@@ -8,6 +8,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## Where the work stands
+
+The roadmap, what is finished, what has never run for real and what comes next are in `docs/PLAN.md` (in Vietnamese). Ask before starting another phase, and update it when one is finished.
+
 ## Design before code
 
 Never code UI without a design. Every UI addition or change goes through three steps, in order:
@@ -21,6 +25,42 @@ In the pull request, map each UI change to its Paper screen and its Mobbin refer
 ## Data
 
 All data is test data. No backwards compatibility is needed, and database migrations run without asking.
+
+## Files and the library
+
+- An upload lives for a day. A generation that starts copies every file it works from next to its results (`adoptFiles` in `lib/generations.ts`), so it can be made again after the upload, or the result it came from, is gone. A new kind lists its files in `mapFiles` (`lib/generation.ts`); removing a generation then removes them too.
+- A browser may name a stored file only by its key, and only one of its own organization's (`ownsKey` in `lib/storage.ts`).
+- What an upscale costs is read from the generation that made the original, never from the request (`parseRequest`).
+- To open a form with something already in it, use `openDraft` (`lib/draft.ts`) and go to the address it returns. It never starts a generation.
+- A list of jobs outside `lib/jobs.ts` follows changes with `watchJobs`.
+
+## Characters, places and products
+
+- Called "elements" in the code, shared by an organization, and called by `@name` in a prompt. The prompt decides: `readMentions` (`lib/mentions.ts`) reads the names in the browser and again on the server, so a request never says who is in it. A name nobody saved stays plain text.
+- `resolveElements` (`lib/elements.ts`) looks the names up and `callElements` (`lib/generation.ts`) fits their pictures to the model. The form shows the same problem the server would refuse with (409, code `elements`), before anything is charged.
+- How many pictures a model takes, and how its prompts point at them, is in `lib/catalog.ts` (`references`). A video model takes frames or reference pictures, never both.
+- A generation keeps its own copy of each picture (`adoptFiles`), so changing or deleting an element leaves what was made with it alone.
+- In a task, send the pictures with `referenceImages` and say who is who with `introduce`; a model that rewrites the prompt first also gets `keepNames`. Only `spellOut` text goes to a model: no `@`.
+- A new prompt field gets all of this from `useMentions` (`components/elements/use-mentions.tsx`).
+- Pictures are JPEG or PNG, because some video models refuse WebP.
+
+## Films
+
+- A film (`films` table, `lib/film.ts`) holds the script, the look all shots share, and the shots. It never holds a file: a take is an ordinary `cinema` generation with a `filmId` and a `shotId`, so it is in the library too and stays there when the film is deleted.
+- A shot uses its newest finished take unless it names one (`take`). `takesOf` decides that, in one place.
+- Splitting a script (`storyboard`) and joining the takes (`film`) are generations as well, for the charge, the refund and the live progress. A `storyboard` has no files and is kept out of the library (`LIBRARY_KINDS`).
+- What is joined, how long it is and what it costs is read from the stored takes (`joinTakes` in `lib/films.ts`), never from the request.
+- `version` guards a film: a save over an older version is refused (409) and the screen shows what is stored. Anything that writes to a film raises it.
+- `lib/film-store.ts` holds the film on screen and saves it by itself. Change it through `editFilm`, `editLook` or `editShot`.
+- Clips differ in size, frame rate and sound, so each is brought to one format before they are joined (`src/trigger/ffmpeg.ts`). FFmpeg comes from the build extension in `trigger.config.ts`; locally it is the one on the `PATH`.
+
+## Products from a link
+
+- `POST /api/products` reads a shop's page while the member waits: no model, no charge. `lib/server/product-page.ts` finds the product in the page's data (JSON-LD, then link previews), and its photos become ordinary uploads, as JPEG.
+- An address somebody typed in is fetched only through `readWeb` (`lib/server/web.ts`). It checks the address it connects to, at every redirect too, so nothing inside our network can be reached, and it limits the size after unpacking. Never pass such an address to `fetch`.
+- What a page says is somebody else's text. It is kept apart from the member's brief (`ProductFacts` in the settings) and goes to a model only through `quoteProduct`. The member can change it before it is used.
+- `ad-ideas` writes scripts to choose from. It is a generation for the charge, the refund and the live progress, but has no files: the scripts are kept in its settings, and it stays out of the library, like a `storyboard`.
+- Shops that turn other sites away, or that only fill in the page in a browser, cannot be read. The form says so, and photos and a brief still work.
 
 ## Building blocks
 

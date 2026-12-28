@@ -35,6 +35,9 @@ export function TopNav() {
           <NavLink href="/studios" className={navItemClass}>
             Studios
           </NavLink>
+          <NavLink href="/library" className={navItemClass}>
+            Library
+          </NavLink>
         </nav>
       </div>
       <div className="flex items-center gap-2 sm:gap-2.5">

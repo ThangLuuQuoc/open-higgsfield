@@ -1,19 +1,93 @@
+import { sql } from "drizzle-orm"
 import {
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
 
+import type { FilmLook, FilmShot } from "@/lib/film"
 import type { GenerationKind, GenerationSettings } from "@/lib/generation"
+import type { ElementType } from "@/lib/mentions"
 import type { PlanId } from "@/lib/plans"
 
 /** One stored result of a generation: where it lives in the bucket. */
 export type StoredOutput = { key: string; contentType: string }
+
+/** A folder of the organization's library. Every member sees the same ones. */
+export const folders = pgTable(
+  "folders",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: text().notNull(),
+    name: text().notNull(),
+    /** The member who made it. */
+    createdBy: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("folders_org_name_idx").on(
+      table.orgId,
+      sql`lower(${table.name})`
+    ),
+  ]
+)
+
+/**
+ * A character, place or product the organization keeps, to bring into a prompt
+ * with `@name`. Every member sees the same ones.
+ */
+export const elements = pgTable(
+  "elements",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: text().notNull(),
+    type: text().$type<ElementType>().notNull(),
+    name: text().notNull(),
+    /**
+     * The name as `handleOf` compares it. Kept, because Postgres lowers
+     * accented letters differently from one database to the next.
+     */
+    handle: text().notNull(),
+    description: text().notNull(),
+    /** File keys of its pictures, the main one first. */
+    images: jsonb().$type<string[]>().notNull(),
+    /** The member who made it. */
+    createdBy: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("elements_org_handle_idx").on(table.orgId, table.handle)]
+)
+
+/**
+ * A film of several shots: its script and the shots it is split into. What was
+ * generated for it are generations that point here. Every member sees the same
+ * ones.
+ */
+export const films = pgTable(
+  "films",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: text().notNull(),
+    title: text().notNull(),
+    script: text().notNull(),
+    look: jsonb().$type<FilmLook>().notNull(),
+    /** The shots, in the order they are shown. */
+    shots: jsonb().$type<FilmShot[]>().notNull(),
+    /** Goes up with every save; saving over a newer one is refused. */
+    version: integer().notNull().default(1),
+    /** The member who made it. */
+    createdBy: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("films_org_updated_idx").on(table.orgId, table.updatedAt)]
+)
 
 /** One generation an organization asked for, from request to stored files. */
 export const generations = pgTable(
@@ -37,6 +111,12 @@ export const generations = pgTable(
       .default("pending"),
     outputs: jsonb().$type<StoredOutput[]>().notNull().default([]),
     error: text(),
+    /** The library folder it was put in; deleting the folder keeps it. */
+    folderId: uuid().references(() => folders.id, { onDelete: "set null" }),
+    /** The film it was made for; deleting the film keeps it. */
+    filmId: uuid().references(() => films.id, { onDelete: "set null" }),
+    /** Which shot of that film it is a take of. */
+    shotId: uuid(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     completedAt: timestamp({ withTimezone: true }),
     /**
@@ -51,10 +131,34 @@ export const generations = pgTable(
       table.kind,
       table.createdAt
     ),
+    // The library: every kind together, newest first.
+    index("generations_org_created_idx").on(
+      table.orgId,
+      table.createdAt,
+      table.id
+    ),
+    index("generations_folder_idx").on(table.folderId),
+    index("generations_film_idx").on(table.filmId),
   ]
 )
 
 export type GenerationRow = typeof generations.$inferSelect
+
+/** A result a member marked. Personal: another member's marks do not show. */
+export const favorites = pgTable(
+  "favorites",
+  {
+    userId: text().notNull(),
+    generationId: uuid()
+      .notNull()
+      .references(() => generations.id, { onDelete: "cascade" }),
+    /** Which of the generation's outputs, by position. */
+    output: integer().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.generationId, table.userId, table.output] }),
+  ]
+)
 
 /**
  * The plan an organization is on; no row means none. A super-admin sets it

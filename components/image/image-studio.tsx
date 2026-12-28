@@ -1,14 +1,21 @@
 "use client"
 
 import { useState } from "react"
-import { DownloadIcon, MinusIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
+import { MinusIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 
+import {
+  CalledElements,
+  MentionButton,
+  useMentions,
+} from "@/components/elements/use-mentions"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { MediaViewer } from "@/components/studio/media-viewer"
 import { OptionSelect } from "@/components/studio/option-select"
+import { RecreateButton } from "@/components/studio/recreate-button"
 import { RunStatus } from "@/components/studio/run-status"
+import { TileButtons } from "@/components/studio/tile-buttons"
 import { UploadSlot } from "@/components/studio/upload-slot"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import {
   Empty,
   EmptyDescription,
@@ -23,13 +30,20 @@ import {
   IMAGE_MAX_COUNT,
   IMAGE_MODELS,
   getImageModel,
+  imageUploads,
   toCredits,
   type ImageAspectRatio,
 } from "@/lib/catalog"
-import type { ImageSettings, Job } from "@/lib/generation"
+import { useDraft, type DraftSettings } from "@/lib/draft"
+import {
+  callElements,
+  creditCost,
+  type ImageSettings,
+  type Job,
+} from "@/lib/generation"
 import { removeJob, useJobs } from "@/lib/jobs"
-import type { Upload } from "@/lib/upload"
-import { cn } from "@/lib/utils"
+import { storedFile, type Upload } from "@/lib/upload"
+import { cn, keep } from "@/lib/utils"
 
 // `min-w-0` keeps a tile's contents from widening it past its share of the row.
 const tileClass = "relative min-w-0 overflow-clip rounded-[12px] bg-card"
@@ -80,7 +94,10 @@ function JobTiles({ job }: { job: Job }) {
         <p className="text-xs/4.5 text-muted-foreground">
           {job.error} Your credits were refunded.
         </p>
-        <RemoveButton job={job} />
+        <div className="flex gap-1.5">
+          <RecreateButton job={job} className="h-8" />
+          <RemoveButton job={job} />
+        </div>
       </li>
     )
   }
@@ -136,36 +153,37 @@ function JobTiles({ job }: { job: Job }) {
       {index === 0 && (
         <MediaViewer job={job} index={viewing} onIndexChange={setViewing} />
       )}
-      <div className="absolute top-2.5 right-2.5 flex gap-1.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-        <a
-          href={`${output.url}&download`}
-          aria-label="Download"
-          className={cn(
-            buttonVariants({ variant: "secondary", size: "icon" }),
-            "rounded-md bg-background/60"
-          )}
-        >
-          <DownloadIcon />
-        </a>
-        <RemoveButton job={job} />
-      </div>
+      <TileButtons job={job} index={index} className="top-2.5 right-2.5" />
     </li>
   ))
 }
 
 /** Create Image: the organization's images, with the prompt bar over them. */
 export function ImageStudio() {
+  const draft = useDraft("image")
+  return <ImageForm key={draft.id} draft={draft.settings} />
+}
+
+function ImageForm({ draft }: { draft: DraftSettings<"image"> }) {
   const jobs = useJobs("image")
-  const [prompt, setPrompt] = useState("")
-  const [modelId, setModelId] = useState(IMAGE_MODELS[0].id)
-  const [aspectRatio, setAspectRatio] = useState<ImageAspectRatio>("3:4")
-  const [count, setCount] = useState(1)
-  const [references, setReferences] = useState<Upload[]>([])
+  const [prompt, setPrompt] = useState(draft.prompt ?? "")
+  const [modelId, setModelId] = useState(
+    keep(IMAGE_MODELS.map((candidate) => candidate.id), draft.model)
+  )
+  const [aspectRatio, setAspectRatio] = useState<ImageAspectRatio>(
+    draft.aspectRatio ?? "3:4"
+  )
+  const [count, setCount] = useState(draft.count ?? 1)
+  const [references, setReferences] = useState<Upload[]>(() =>
+    (draft.references ?? []).map((key) => storedFile(key))
+  )
+
+  const mentions = useMentions(prompt, setPrompt)
 
   const model = getImageModel(modelId)!
-  const attached = references.slice(0, model.maxReferences)
+  const attached = references.slice(0, imageUploads(model))
 
-  const settings: ImageSettings = {
+  const base: ImageSettings = {
     kind: "image",
     prompt,
     model: model.id,
@@ -173,6 +191,7 @@ export function ImageStudio() {
     count,
     references: attached.map((reference) => reference.key),
   }
+  const { settings, problem } = callElements(base, mentions.called)
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -215,7 +234,7 @@ export function ImageStudio() {
                 className="size-14 shrink-0 p-0 [&>span]:hidden"
               />
             ))}
-            {attached.length < model.maxReferences && (
+            {attached.length < imageUploads(model) && (
               <UploadSlot
                 // A fresh slot after each upload.
                 key={attached.length}
@@ -229,18 +248,25 @@ export function ImageStudio() {
               />
             )}
             <Textarea
-              value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
+              {...mentions.field}
               placeholder={
                 attached.length > 0
                   ? "Describe how to change the reference"
-                  : "Describe the scene you imagine"
+                  : "Describe the scene you imagine, with @ for who is in it"
               }
               aria-label="Prompt"
               className="max-h-32 min-h-16 flex-1 resize-none border-0 bg-transparent px-0 py-1 text-sm/5.25 shadow-none placeholder:text-faint focus-visible:ring-0 md:text-sm/5.25 dark:bg-transparent"
             />
+            {mentions.list}
           </div>
+          <CalledElements mentions={mentions} problem={problem} />
           <div className="flex flex-wrap items-center gap-1.5">
+            <MentionButton
+              onStart={mentions.start}
+              className="h-8 rounded-[9px] text-xs font-semibold"
+            >
+              Elements
+            </MentionButton>
             <OptionSelect
               label="Model"
               value={model.id}
@@ -290,8 +316,8 @@ export function ImageStudio() {
         </div>
         <GenerateButton
           tall
-          settings={prompt.trim() ? settings : null}
-          estimate={toCredits(count * model.usdPerImage)}
+          settings={prompt.trim() && !problem ? settings : null}
+          estimate={creditCost(settings)}
           onStarted={() => setPrompt("")}
         />
       </div>

@@ -5,6 +5,13 @@ import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { CheckIcon, SparkleIcon } from "lucide-react"
 
+import {
+  CalledElements,
+  MentionButton,
+  useMentions,
+} from "@/components/elements/use-mentions"
+import { AdIdeas } from "@/components/studios/ad-ideas"
+import { ProductCard, ProductLink } from "@/components/studios/product-link"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
 import { UploadSlot } from "@/components/studio/upload-slot"
@@ -17,11 +24,17 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   MARKETING_DURATIONS,
   MARKETING_MODEL,
-  toCredits,
   type AspectRatio,
   type Resolution,
 } from "@/lib/catalog"
-import type { MarketingSettings } from "@/lib/generation"
+import { useDraft, type DraftSettings } from "@/lib/draft"
+import {
+  callElements,
+  creditCost,
+  type MarketingSettings,
+} from "@/lib/generation"
+import { useJobs } from "@/lib/jobs"
+import type { ImportedProduct, ProductFacts } from "@/lib/product"
 import { pickedFormat } from "@/lib/studio-draft"
 import {
   MARKETING_ASPECT_RATIOS,
@@ -29,43 +42,115 @@ import {
   MARKETING_MAX_PRODUCTS,
   formatImage,
 } from "@/lib/studios"
-import type { Upload } from "@/lib/upload"
+import { storedFile, type Upload } from "@/lib/upload"
+import { keep } from "@/lib/utils"
 
 const slotClass =
   "h-18 w-19.5 shrink-0 rounded-xl sm:h-auto [&>span:last-of-type]:font-heading [&>span:last-of-type]:text-[10px]/3.5 [&>span:last-of-type]:tracking-[0.04em] [&>span:last-of-type]:uppercase"
 
 /**
- * Marketing Studio: add photos of the product, pick an ad format from the
- * cards, optionally brief it in the composer, and generate.
+ * Marketing Studio: paste a link to the product or add photos of it, pick an
+ * ad format from the cards, optionally brief it in the composer or choose a
+ * script, and generate.
  */
 export function MarketingStudio() {
+  const draft = useDraft("marketing")
+  return <MarketingForm key={draft.id} draft={draft.settings} />
+}
+
+function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
   const router = useRouter()
   // Explore can open the studio with a format already picked.
   const [format, setFormat] = useState(
-    () => pickedFormat() ?? MARKETING_FORMATS[0].id
+    () => draft.format ?? pickedFormat() ?? MARKETING_FORMATS[0].id
   )
-  const [products, setProducts] = useState<Upload[]>([])
-  /** How many product photos are uploading right now. */
+  const [product, setProduct] = useState<ProductFacts | null>(
+    draft.product ?? null
+  )
+  /** Every photo the product's page had; the ad uses some of `products`. */
+  const [found, setFound] = useState<string[]>(
+    (draft.product && draft.products) || []
+  )
+  const [products, setProducts] = useState<Upload[]>(() =>
+    (draft.products ?? []).map((key) => storedFile(key))
+  )
+  /** How many product photos, or links to a product, are on their way. */
   const [uploading, setUploading] = useState(0)
-  const [brief, setBrief] = useState("")
-  const [duration, setDuration] = useState<number>(MARKETING_DURATIONS[0])
-  const [aspectRatio, setAspectRatio] = useState<AspectRatio>("9:16")
-  const [resolution, setResolution] = useState<Resolution>("720p")
+  const [brief, setBrief] = useState(draft.prompt ?? "")
+  const [duration, setDuration] = useState(
+    keep<number>(MARKETING_DURATIONS, draft.duration)
+  )
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>(
+    draft.aspectRatio ?? "9:16"
+  )
+  const [resolution, setResolution] = useState<Resolution>(
+    draft.resolution ?? "720p"
+  )
+
+  const [ideasId, setIdeasId] = useState<string>()
+  const ideas = useJobs("ad-ideas").find((job) => job.id === ideasId)
+  const keys = products.map((upload) => upload.key)
+  const full = products.length >= MARKETING_MAX_PRODUCTS
+  const facts = product ?? undefined
+  // A name that was cleared has to be filled in again, or removed with the rest.
+  const nameless = product !== null && !product.name.trim()
+
+  function trackUpload(busy: boolean) {
+    setUploading((count) => count + (busy ? 1 : -1))
+  }
+
+  function takeImported(imported: ImportedProduct) {
+    setProduct(imported.product)
+    setFound(imported.photos)
+    // After the member's own photos, as many as there is still room for.
+    setProducts((current) =>
+      [...current, ...imported.photos.map((key) => storedFile(key))].slice(
+        0,
+        MARKETING_MAX_PRODUCTS
+      )
+    )
+  }
+
+  function togglePhoto(key: string) {
+    setProducts((current) => {
+      const others = current.filter((upload) => upload.key !== key)
+      if (others.length < current.length) return others
+      return full ? current : [...current, storedFile(key)]
+    })
+  }
+
+  function removeProduct() {
+    setProduct(null)
+    setFound([])
+    setProducts((current) =>
+      current.filter((upload) => !found.includes(upload.key))
+    )
+  }
+
+  function finish() {
+    setProduct(null)
+    setFound([])
+    setProducts([])
+    setBrief("")
+    router.push("/studios/marketing/generations")
+  }
 
   // A photo still uploading is not in `products` yet: Generate waits for it,
   // or the ad would be made, and charged, from the earlier photos alone.
-  const settings: MarketingSettings | null =
-    products.length > 0 && uploading === 0
-      ? {
-          kind: "marketing",
-          prompt: brief.trim(),
-          format,
-          products: products.map((product) => product.key),
-          duration,
-          aspectRatio,
-          resolution,
-        }
-      : null
+  const mentions = useMentions(brief, setBrief)
+  const base: MarketingSettings = {
+    kind: "marketing",
+    prompt: brief.trim(),
+    format,
+    product: facts,
+    products: keys,
+    duration,
+    aspectRatio,
+    resolution,
+  }
+  const { settings, problem } = callElements(base, mentions.called)
+  // An empty form only waits to be filled in; nothing is wrong with it.
+  const started = products.length > 0 || mentions.called.length > 0
 
   return (
     <>
@@ -80,20 +165,41 @@ export function MarketingStudio() {
           Marketing Studio
         </p>
         <h1 className="max-w-190 text-center font-heading text-[30px]/8.5 font-bold tracking-[-0.02em] uppercase sm:text-[44px]/12 xl:text-[56px]/14.5">
-          From product photo to video ad
+          From product link to video ad
         </h1>
       </div>
+
+      {product ? (
+        <ProductCard
+          product={product}
+          photos={found}
+          picked={keys}
+          full={full}
+          onChange={setProduct}
+          onPick={togglePhoto}
+          onRemove={removeProduct}
+        />
+      ) : (
+        <ProductLink onImported={takeImported} onReadingChange={trackUpload} />
+      )}
 
       <Composer>
         <div className="flex min-w-0 flex-1 flex-col gap-3.5">
           <ComposerPrompt
-            value={brief}
+            {...mentions.field}
             maxLength={2000}
-            onChange={(event) => setBrief(event.target.value)}
-            placeholder="Describe what happens in the ad, or leave it to the format"
+            placeholder="Describe what happens in the ad, or leave it to the format. Type @ to bring in a saved product or character."
             aria-label="Brief"
           />
+          {mentions.list}
+          <CalledElements mentions={mentions} problem={started ? problem : null} />
           <div className="flex flex-wrap items-center gap-1.5">
+            <MentionButton
+              onStart={mentions.start}
+              className="h-8 rounded-[9px] text-xs font-semibold"
+            >
+              Elements
+            </MentionButton>
             <OptionSelect
               label="Format"
               value={format}
@@ -139,21 +245,21 @@ export function MarketingStudio() {
         </div>
 
         <div className="flex shrink-0 gap-2">
-          {products.map((product) => (
+          {products.map((upload) => (
             <UploadSlot
-              key={product.key}
+              key={upload.key}
               kind="image"
               label="Product"
-              value={product}
+              value={upload}
               onChange={() =>
                 setProducts((current) =>
-                  current.filter((candidate) => candidate.key !== product.key)
+                  current.filter((candidate) => candidate.key !== upload.key)
                 )
               }
               className={slotClass}
             />
           ))}
-          {products.length < MARKETING_MAX_PRODUCTS && (
+          {!full && (
             <UploadSlot
               // A fresh slot after each upload.
               key={products.length}
@@ -165,9 +271,7 @@ export function MarketingStudio() {
               onChange={(upload) =>
                 upload && setProducts((current) => [...current, upload])
               }
-              onUploadingChange={(busy) =>
-                setUploading((count) => count + (busy ? 1 : -1))
-              }
+              onUploadingChange={trackUpload}
               className={slotClass}
             />
           )}
@@ -175,17 +279,35 @@ export function MarketingStudio() {
 
         <GenerateButton
           tall
-          settings={settings}
-          estimate={toCredits(
-            duration * MARKETING_MODEL.usdPerSecond(resolution, true) + 0.01,
-          )}
-          onStarted={() => {
-            setProducts([])
-            setBrief("")
-            router.push("/studios/marketing/generations")
-          }}
+          settings={problem || nameless || uploading > 0 ? null : settings}
+          estimate={creditCost(settings)}
+          onStarted={finish}
         />
       </Composer>
+
+      <AdIdeas
+        settings={{
+          kind: "ad-ideas",
+          prompt: brief.trim(),
+          product: facts,
+          products: keys,
+          duration,
+        }}
+        ad={base}
+        ready={
+          (product !== null || products.length > 0) &&
+          !nameless &&
+          uploading === 0
+        }
+        job={ideas}
+        chosen={brief}
+        onStarted={(job) => setIdeasId(job.id)}
+        onChoose={(idea) => {
+          setFormat(idea.format)
+          setBrief(idea.brief)
+        }}
+        onAllStarted={finish}
+      />
 
       <div className="relative flex flex-col items-center gap-3.5">
         <h2 className="flex items-center gap-2 text-[15px]/5 font-semibold">

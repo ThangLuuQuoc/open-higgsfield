@@ -1,8 +1,36 @@
 import { and, eq, ne } from "drizzle-orm"
 
-import { getDb, schema } from "@/lib/db"
-import { deleteOutputs } from "@/lib/generations"
+import { getDb, isUuid, schema } from "@/lib/db"
+import { moveToFolder } from "@/lib/folders"
+import { deleteFiles } from "@/lib/generations"
 import { requireMember } from "@/lib/server/session"
+
+/** Puts a generation in a folder of the library: `{ folderId }`, null for none. */
+export async function PATCH(
+  request: Request,
+  { params }: RouteContext<"/api/generations/[id]">
+) {
+  const member = await requireMember("generation:create")
+  if (member.error) return member.error
+
+  const { id } = await params
+  const body = await request.json().catch(() => null)
+  const folderId: unknown = body?.folderId
+  if (
+    folderId !== null &&
+    !(typeof folderId === "string" && isUuid(folderId))
+  ) {
+    return Response.json({ error: "Invalid folder." }, { status: 400 })
+  }
+
+  if (!isUuid(id) || !(await moveToFolder(member.orgId, id, folderId))) {
+    return Response.json(
+      { error: "That folder or result is gone." },
+      { status: 404 }
+    )
+  }
+  return new Response(null, { status: 204 })
+}
 
 /**
  * Removes one of the organization's generations and its stored files. One
@@ -35,8 +63,8 @@ export async function DELETE(
       const [removed] = await db
         .delete(schema.generations)
         .where(and(mine, ne(schema.generations.status, "pending")))
-        .returning({ outputs: schema.generations.outputs })
-      if (removed) await deleteOutputs(removed)
+        .returning()
+      if (removed) await deleteFiles(removed)
     }
   } catch {
     // An id that is not a uuid matches nothing.

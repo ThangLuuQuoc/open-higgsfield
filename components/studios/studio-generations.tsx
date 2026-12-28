@@ -1,21 +1,25 @@
 "use client"
 
 import { useState } from "react"
-import { DownloadIcon, PlayIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
+import { PlayIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 
 import { MediaViewer } from "@/components/studio/media-viewer"
+import { RecreateButton } from "@/components/studio/recreate-button"
 import { RunStatus } from "@/components/studio/run-status"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { TileButtons } from "@/components/studio/tile-buttons"
+import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import type { Job } from "@/lib/generation"
+import type { GenerationKind, Job } from "@/lib/generation"
 import { removeJob, useJobs } from "@/lib/jobs"
+import { FILM_STEPS } from "@/lib/film"
 import { describeStudioJob, isStudioSettings } from "@/lib/studio-jobs"
 import { CINEMA_STEPS, MARKETING_STEPS, type StudioSlug } from "@/lib/studios"
 import { cn } from "@/lib/utils"
 
-/** The studios whose task works in named steps. */
-const STEPS: Partial<Record<StudioSlug, readonly string[]>> = {
+/** The kinds whose task works in named steps. */
+const STEPS: Partial<Record<GenerationKind, readonly string[]>> = {
   cinema: CINEMA_STEPS,
+  film: FILM_STEPS,
   marketing: MARKETING_STEPS,
 }
 
@@ -36,7 +40,8 @@ function RemoveButton({ job }: { job: Job }) {
   )
 }
 
-function Card({ job }: { job: Job }) {
+/** One generation of a studio: being made, failed, or there to open. */
+export function GenerationCard({ job }: { job: Job }) {
   const [viewing, setViewing] = useState<number | null>(null)
   const output = job.outputs[0]
   const { title, specs } = isStudioSettings(job.settings)
@@ -50,13 +55,14 @@ function Card({ job }: { job: Job }) {
         <p className="line-clamp-4 text-[13px]/4.75 text-muted-foreground">
           {job.error} Your credits were refunded.
         </p>
+        <RecreateButton job={job} />
         <RemoveButton job={job} />
       </li>
     )
   }
 
   if (job.status === "pending" || !output) {
-    const steps = STEPS[job.settings.kind as StudioSlug]
+    const steps = STEPS[job.settings.kind]
 
     return (
       <li className={cn(cardClass, "items-center justify-center gap-3 px-6 text-center")}>
@@ -115,16 +121,7 @@ function Card({ job }: { job: Job }) {
         </span>
       </button>
       <MediaViewer job={job} index={viewing} onIndexChange={setViewing} />
-      <a
-        href={`${output.url}&download`}
-        aria-label="Download"
-        className={cn(
-          buttonVariants({ variant: "secondary", size: "icon" }),
-          "absolute top-2.5 right-2.5 rounded-md bg-background/60 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-        )}
-      >
-        <DownloadIcon />
-      </a>
+      <TileButtons job={job} className="top-2.5 right-2.5" />
     </li>
   )
 }
@@ -162,7 +159,7 @@ export function StudioGenerations({
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3">
           {jobs.map((job) => (
-            <Card key={job.id} job={job} />
+            <GenerationCard key={job.id} job={job} />
           ))}
         </ul>
       )}

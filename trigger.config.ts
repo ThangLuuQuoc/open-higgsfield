@@ -1,3 +1,4 @@
+import { ffmpeg } from "@trigger.dev/build/extensions/core";
 import { defineConfig } from "@trigger.dev/sdk";
 
 export default defineConfig({
@@ -5,6 +6,9 @@ export default defineConfig({
   dirs: ["./src/trigger"],
   // Max compute time per run, in seconds.
   maxDuration: 3600,
+  // `join-film` cuts films together with it. In development it is the one on
+  // your own machine.
+  build: { extensions: [ffmpeg()] },
   retries: {
     enabledInDev: false,
     default: {
