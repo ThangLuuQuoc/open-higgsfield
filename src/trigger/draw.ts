@@ -2,7 +2,7 @@ import { generateImage, generateText } from "ai"
 import { AbortTaskRunError } from "@trigger.dev/sdk"
 import { log } from "./log"
 
-import { getImageModel } from "@/lib/catalog"
+import { getImageModel, type ImageAspectRatio } from "@/lib/catalog"
 import type { GeneratedFile } from "@/src/trigger/shared"
 
 export type Drawing = {
@@ -63,7 +63,7 @@ export async function drawImages(
   drawing: Drawing,
   count = 1
 ): Promise<GeneratedFile[]> {
-  const imageSize = getImageModel(drawing.model)?.imageSize
+  const { imageSize, sizes } = getImageModel(drawing.model) ?? {}
   if (imageSize) {
     return Promise.all(
       Array.from({ length: count }, () => draw(drawing, imageSize))
@@ -72,11 +72,12 @@ export async function drawImages(
 
   // A model that only makes images makes the whole batch in one call.
   const { model, text, references, aspectRatio } = drawing
+  const size = sizes?.[aspectRatio as ImageAspectRatio]
   const { images } = await generateImage({
     model,
     prompt: references.length > 0 ? { images: references, text } : text,
     n: count,
-    aspectRatio,
+    ...(size ? { size } : { aspectRatio }),
   })
   return images.map((image) => ({
     body: image.uint8Array,

@@ -114,12 +114,26 @@ export async function saveRunId(id: string, runId: string) {
   }
 }
 
+/** What gives away that a message is about our account, not the request. */
+const OURS = /https?:\/\/|vercel|ai.?gateway|api.?key|credit card|insufficient (funds|credit)/i
+
+/**
+ * What members read about a failure. A provider's own words help when they are
+ * about the prompt; about our account with it, they are only for the log.
+ */
+function publicReason(id: string, reason: string) {
+  if (!OURS.test(reason)) return reason
+  console.error("Generation failed on our side", id, reason)
+  return "The service that makes this is not available right now. Try again later."
+}
+
 /**
  * Marks a pending generation as failed and gives its credits back, together
  * or not at all. Does nothing if it already settled, so the task and the
  * reconciler can both call it.
  */
-export async function failGeneration(id: string, message: string) {
+export async function failGeneration(id: string, reason: string) {
+  const message = publicReason(id, reason)
   const failed = await getDb().transaction(async (tx) => {
     const [failed] = await tx
       .update(schema.generations)

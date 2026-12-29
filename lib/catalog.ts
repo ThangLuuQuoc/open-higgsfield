@@ -340,6 +340,8 @@ export type ImageModel = {
    * and told how large to make it.
    */
   imageSize?: "1K" | "2K" | "4K"
+  /** Set for a model that ignores a ratio and has to be given pixels. */
+  sizes?: Record<ImageAspectRatio, `${number}x${number}`>
 }
 
 export const IMAGE_MODELS: readonly ImageModel[] = [
@@ -385,6 +387,13 @@ export const IMAGE_MODELS: readonly ImageModel[] = [
     description: "Design taste and clean typography",
     maxReferences: 0,
     usdPerImage: 0.035,
+    sizes: {
+      "1:1": "1024x1024",
+      "3:4": "896x1216",
+      "4:3": "1216x896",
+      "9:16": "768x1344",
+      "16:9": "1344x768",
+    },
   },
   {
     id: "spacexai/grok-imagine-image",
