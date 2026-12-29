@@ -117,6 +117,13 @@ export const generations = pgTable(
     filmId: uuid().references(() => films.id, { onDelete: "set null" }),
     /** Which shot of that film it is a take of. */
     shotId: uuid(),
+    /**
+     * For something made out of one file: the key of the file its line of edits
+     * began with, which may be gone by now…
+     */
+    origin: text(),
+    /** …and the edit it was made from; null when that was the first file. */
+    parentId: uuid(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     completedAt: timestamp({ withTimezone: true }),
     /**
@@ -139,6 +146,7 @@ export const generations = pgTable(
     ),
     index("generations_folder_idx").on(table.folderId),
     index("generations_film_idx").on(table.filmId),
+    index("generations_origin_idx").on(table.orgId, table.origin),
   ]
 )
 
@@ -205,3 +213,37 @@ export const creditLedger = pgTable(
 )
 
 export type LedgerRow = typeof creditLedger.$inferSelect
+
+/**
+ * A public share link for one single generated output (image or video).
+ * First feature that exposes a stored file without signing in: always has an
+ * unguessable token, an expiration timestamp, and instant revocation.
+ */
+export const shareLinks = pgTable(
+  "share_links",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    token: text().notNull(),
+    orgId: text().notNull(),
+    generationId: uuid()
+      .notNull()
+      .references(() => generations.id, { onDelete: "cascade" }),
+    /** Which of the generation's outputs is shared, by position. */
+    output: integer().notNull(),
+    /** The member who created the link. */
+    createdBy: text().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("share_links_token_idx").on(table.token),
+    index("share_links_org_gen_output_idx").on(
+      table.orgId,
+      table.generationId,
+      table.output
+    ),
+  ]
+)
+
+export type ShareLinkRow = typeof shareLinks.$inferSelect

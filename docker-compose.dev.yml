@@ -1,0 +1,41 @@
+# The database and object store for working on this machine, in place of Railway.
+# Both answer on this machine only. Passwords come from .env.local:
+#   docker compose -f docker-compose.dev.yml --env-file .env.local up -d
+name: open-studio-dev
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: openstudio
+      POSTGRES_DB: openstudio
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:?set LOCAL_DB_PASSWORD in .env.local}
+    ports:
+      - "127.0.0.1:5437:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openstudio -d openstudio"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  s3:
+    image: versity/versitygw:v1.12.0
+    restart: unless-stopped
+    command: ["posix", "/data"]
+    environment:
+      ROOT_ACCESS_KEY: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID in .env.local}
+      ROOT_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY in .env.local}
+      VGW_PORT: ":7070"
+      # Requests are signed for this region, so it must match the app's.
+      VGW_REGION: ${AWS_DEFAULT_REGION:-auto}
+    ports:
+      - "127.0.0.1:7070:7070"
+    volumes:
+      - s3:/data
+
+volumes:
+  db:
+  s3:

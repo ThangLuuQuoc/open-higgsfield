@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react"
 
 import { useAuth } from "@/components/auth/auth-provider"
 import type { GenerationKind, GenerationSettings } from "@/lib/generation"
+import { RETOUCH_PATH, SOUND_TOOL, editPath, type EditTool } from "@/lib/retouch"
 import { selectPreset } from "@/lib/video-draft"
 
 /** The kinds that have a form, and where it is. */
@@ -12,6 +13,11 @@ const FORMS = {
   "video-edit": "/video/edit",
   image: "/image",
   audio: "/audio",
+  music: "/audio/music",
+  "sound-effect": "/audio/effects",
+  "image-retouch": RETOUCH_PATH,
+  "video-retouch": RETOUCH_PATH,
+  soundtrack: RETOUCH_PATH,
   cinema: "/studios/cinema",
   lipsync: "/studios/lipsync",
   marketing: "/studios/marketing",
@@ -50,7 +56,12 @@ export function openDraft<Kind extends FormKind>(
   if ("preset" in settings && settings.preset) selectPreset(settings.preset)
   drafts.set(kind, { id: ++lastId, orgId, settings })
   listeners.forEach((listener) => listener())
-  return FORMS[kind]
+  if (FORMS[kind] !== RETOUCH_PATH) return FORMS[kind]
+
+  // The editing room is told in its address what is open there. Without a
+  // file it asks for one.
+  const { source, tool } = settings as { source?: string; tool?: EditTool }
+  return editPath(source, kind === "soundtrack" ? SOUND_TOOL.id : tool)
 }
 
 /** Called once a generation starts: the form is not filled a second time. */

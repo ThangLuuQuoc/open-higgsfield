@@ -29,7 +29,12 @@ import {
 import { GenrePicker, RigPicker } from "@/components/studios/rig-pickers"
 import { StudioGenerations } from "@/components/studios/studio-generations"
 import { Spinner } from "@/components/ui/spinner"
-import { CINEMA_MODEL, type AspectRatio, type Resolution } from "@/lib/catalog"
+import {
+  CINEMA_MODEL,
+  DEFAULT_RESOLUTION,
+  type AspectRatio,
+  type Resolution,
+} from "@/lib/catalog"
 import { useDraft, type DraftSettings } from "@/lib/draft"
 import { FILMS_PATH } from "@/lib/film"
 import {
@@ -172,7 +177,7 @@ function CinemaForm({ draft }: { draft: DraftSettings<"cinema"> }) {
     draft.aspectRatio ?? "16:9"
   )
   const [resolution, setResolution] = useState<Resolution>(
-    draft.resolution ?? "720p"
+    draft.resolution ?? DEFAULT_RESOLUTION
   )
 
   const mentions = useMentions(prompt, setPrompt)

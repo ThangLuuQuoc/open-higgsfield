@@ -93,9 +93,12 @@ export function ownsKey(orgId: string, key: string) {
   )
 }
 
-/** The generation a stored result came from, or null for any other file. */
-export function generationIdOf(key: string) {
-  return /^generations\/[^/]+\/([0-9a-f-]{36})\/\d+\.\w+$/.exec(key)?.[1] ?? null
+/**
+ * The generation a file is kept with, be it a result or its own copy of what
+ * it was made from. Null for any other file.
+ */
+export function keeperOf(key: string) {
+  return /^generations\/[^/]+\/([0-9a-f-]{36})\//.exec(key)?.[1] ?? null
 }
 
 /** A file that was asked for and is no longer in the bucket. */

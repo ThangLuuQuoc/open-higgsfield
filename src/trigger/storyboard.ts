@@ -32,6 +32,7 @@ import {
   settleFailure,
   type GenerationPayload,
 } from "@/src/trigger/shared"
+import { isAutoVeoEnabled } from "@/src/trigger/autoveo"
 
 type Storyboard = {
   title: string
@@ -126,6 +127,48 @@ function toShots({ shots }: Storyboard, called: StudioElement[]): FilmShot[] {
     }))
 }
 
+function fallbackStoryboard(
+  script: string,
+  totalSeconds: number,
+  called: StudioElement[]
+): { title: string; shots: FilmShot[] } {
+  const blocks = script
+    .split(/\n\s*\n|\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const parts =
+    blocks.length > 1
+      ? blocks
+      : script
+          .split(/(?<=[.!?])\s+/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+  const chosen = (parts.length > 0 ? parts : [script.trim()]).slice(
+    0,
+    FILM_MAX_SHOTS
+  )
+  const perShot = Math.max(
+    CINEMA_MODEL.durations[0],
+    Math.round(totalSeconds / Math.max(1, chosen.length))
+  )
+  const nearestDuration = CINEMA_MODEL.durations.reduce((best, duration) =>
+    Math.abs(duration - perShot) < Math.abs(best - perShot) ? duration : best
+  )
+  const title = (chosen[0] ?? "Untitled film")
+    .replace(/[@#]/g, "")
+    .slice(0, 48)
+    .trim()
+
+  return {
+    title: (title || "Untitled film").slice(0, FILM_TITLE_MAX),
+    shots: chosen.map((line) => ({
+      ...newShot(),
+      prompt: recallNames(line, called).slice(0, 4000),
+      duration: nearestDuration,
+    })),
+  }
+}
+
 /**
  * Cinema Studio: a script split into the shots of a film. Nothing is filmed
  * yet: the shots replace the ones in the film, for the member to go over.
@@ -165,6 +208,19 @@ export const storyboardTask = task({
       } catch (error) {
         log.warn("Splitting the script failed", { error, attempt })
         if (attempt === 2) {
+          if (isAutoVeoEnabled() && !process.env.AI_GATEWAY_API_KEY?.trim()) {
+            const fallback = fallbackStoryboard(
+              settings.prompt,
+              settings.seconds,
+              called
+            )
+            log.info(
+              "Using local AutoVeo storyboard splitter (no AI_GATEWAY_API_KEY set)",
+              { shots: fallback.shots.length }
+            )
+            await completeStoryboard(row, fallback)
+            return { generationId: row.id, shots: fallback.shots.length }
+          }
           throw new AbortTaskRunError(
             "The script could not be split into shots. Try again."
           )

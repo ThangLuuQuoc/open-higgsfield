@@ -42,7 +42,9 @@ I built OpenStudio with Claude Code, starting with the screens in [this Paper fi
 - 🎞️ **Films** — Paste a script, have it split into shots, film each one until you like it and join them into one video.
 - 🎙️ **Lipsync Studio** — Pair a portrait with speech to make a talking video.
 - 📦 **Marketing Studio** — Paste a link to a product or add photos of it, get a few scripts to choose from, and pick an ad format.
-- 🎥 **Video editing** — Transfer motion from a reference clip or swap an object.
+- ✂️ **Editing room** — Open an image or a clip and swap the person, change the background or the light, or give it another shape. On an image you can also paint over the part to change. Every edit is a new version next to the original.
+- 🎵 **Music and sound effects** — Make them from a description, then lay them and your voiceovers under any video or film.
+- 🎥 **Motion transfer** — Give the motion of a clip to somebody else, or swap an object in it.
 - 🖼️ **Image and audio generation** — Generate stills and voiceovers in the same workspace.
 - 🧑‍🎤 **Characters, places and products** — Save them once with a few pictures, then type `@name` in any image, video, cinema or ad prompt to bring them in looking the same.
 - 📚 **Library** — Search everything your organization has made, mark favorites and sort it into folders.
@@ -125,7 +127,7 @@ In a second terminal, start the Trigger.dev worker from the same directory.
 npx trigger.dev@4.9.3 dev --env-file .env.local
 ```
 
-Joining the shots of a film needs [FFmpeg](https://ffmpeg.org/download.html) on the machine the worker runs on, with `ffmpeg` and `ffprobe` on its `PATH`. Deployed tasks bring their own.
+Joining the shots of a film and laying sound under a video need [FFmpeg](https://ffmpeg.org/download.html) on the machine the worker runs on, with `ffmpeg` and `ffprobe` on its `PATH`. Deployed tasks bring their own.
 
 Open [localhost:3000](http://localhost:3000), sign up and create an organization. It starts without credits: a super-admin of auth-platform puts it on a plan under **Organization plans** in the account menu ([/admin/plans](http://localhost:3000/admin/plans)). Then generate a clip from the Video tab and follow the run in Trigger.dev.
 

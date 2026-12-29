@@ -62,6 +62,16 @@ All data is test data. No backwards compatibility is needed, and database migrat
 - `ad-ideas` writes scripts to choose from. It is a generation for the charge, the refund and the live progress, but has no files: the scripts are kept in its settings, and it stays out of the library, like a `storyboard`.
 - Shops that turn other sites away, or that only fill in the page in a browser, cannot be read. The form says so, and photos and a brief still work.
 
+## The editing room and sound
+
+- `/edit` (`components/edit/`) shows one file and its tools. The address says which (`editPath` in `lib/retouch.ts`), so any screen can link to it; what a tool was told waits in `openDraft`, as for every form. The tools, the lights and the limits are in `lib/retouch.ts`, the models in `lib/catalog.ts`.
+- Three kinds: `image-retouch`, `video-retouch` and `soundtrack`. The older `video-edit` (motion transfer) keeps its own page.
+- Anything made from one file has a `source`, and with it an `origin` (the file its line of edits began with) and a `parentId` (the edit it was made from). `lineOf` in `lib/generations.ts` works both out from the stored file, never from the request. `GET /api/edits` lists a line, and `useVersions` follows it.
+- Two ways to change an image. A model that redraws the whole picture (`drawImages`) swaps a person, a background or the light. A model that fills a mask (`src/trigger/fill.ts`) edits an area or the room around a picture: only the filled part is taken from its answer and put over the original at full size, so the rest stays as it was, to the pixel. It needs a description of what will be there, not an order, so a director writes one first.
+- A mask is a PNG, white where to change. It is painted as numbers (`lib/mask.ts`) and only becomes a file when Generate is pressed (`prepare` on `GenerateButton`).
+- A clip that was edited is paid for. If putting its old sound back fails, it is kept with the sound it came with.
+- Music and effects go through `generateSpeech` without a voice (`generate-sound`). `mix-sound` lays them under a video with FFmpeg, and `previewSound` (`lib/soundtrack.ts`) plays them in the browser: what one does to a volume, a start or a loop, the other has to do too.
+
 ## Building blocks
 
 When a prompt is big or vague, do not invent a solution. Pick the matching block below, load its skill or MCP first, then build. Ask only if nothing here fits.

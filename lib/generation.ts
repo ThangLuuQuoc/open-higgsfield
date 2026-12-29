@@ -1,17 +1,24 @@
 import {
+  ASPECT_RATIOS,
   CINEMA_MODEL,
   EDIT_CLIP_SECONDS,
   EDIT_MAX_REFERENCES,
   EDIT_MODEL,
   EDIT_MODES,
+  FILL_MODEL,
   IMAGE_ASPECT_RATIOS,
   IMAGE_MAX_COUNT,
   IMAGE_UPSCALE,
   MARKETING_DURATIONS,
   MARKETING_MODEL,
+  SOUNDTRACK_USD,
+  SOUND_MODELS,
   SPEECH_MAX_CHARS,
+  editUsd,
   getImageModel,
   getLipsyncModel,
+  getRetouchImageModel,
+  getRetouchVideoModel,
   getSpeechModel,
   getVideoModel,
   getVideoUpscaleModel,
@@ -32,6 +39,16 @@ import { FILM_LENGTHS, FILM_SCRIPT_MAX } from "@/lib/film"
 import { fitImages, imagesOf, type StudioElement } from "@/lib/mentions"
 import { getPreset } from "@/lib/presets"
 import { parseProduct, type AdIdea, type ProductFacts } from "@/lib/product"
+import {
+  LIGHTS,
+  RETOUCH_MAX_REFERENCES,
+  SOUND_MAX_START,
+  SOUND_MAX_TRACKS,
+  SOUND_NAME_MAX,
+  getRetouchTool,
+  type RetouchTool,
+  type SoundTrack,
+} from "@/lib/retouch"
 import {
   CINEMA_APERTURES,
   CINEMA_CAMERAS,
@@ -62,6 +79,11 @@ export const GENERATION_KINDS = [
   "storyboard",
   "film",
   "ad-ideas",
+  "image-retouch",
+  "video-retouch",
+  "soundtrack",
+  "music",
+  "sound-effect",
 ] as const
 export type GenerationKind = (typeof GENERATION_KINDS)[number]
 
@@ -180,7 +202,8 @@ export type ImageUpscaleSettings = {
   prompt: string
   /** File key of the original. */
   source: string
-  aspectRatio: ImageAspectRatio
+  /** The shape of the original; an edited one can have any, as "1200:1600". */
+  aspectRatio: string
 }
 
 /** One of the organization's clips made larger, built the same way. */
@@ -236,6 +259,81 @@ export type AdIdeasSettings = {
   ideas?: AdIdea[]
 }
 
+/** The editing room: one thing changed about an image. */
+export type ImageRetouchSettings = {
+  kind: "image-retouch"
+  tool: RetouchTool
+  /** What to change; may be empty where the rest says enough. */
+  prompt: string
+  /** File key of the image. */
+  source: string
+  /** An image model, or the one that fills an area or the room around it. */
+  model: string
+  /** File keys of pictures of the new person or background. */
+  references: string[]
+  /** Relight: one of `LIGHTS`. */
+  light?: string
+  /** Area: file key of a PNG as large as the image, white where to change it. */
+  mask?: string
+  /** Reframe: the shape it gets. */
+  aspectRatio?: ImageAspectRatio
+  /** What came out, in pixels, once the generation has completed. */
+  size?: { width: number; height: number }
+  /** The characters, places and products the prompt calls with @. */
+  elements?: StudioElement[]
+}
+
+/** The editing room: one thing changed about a clip. */
+export type VideoRetouchSettings = {
+  kind: "video-retouch"
+  tool: Exclude<RetouchTool, "area">
+  prompt: string
+  /** File key of the clip, and its length in seconds. */
+  source: string
+  clipDuration: number
+  model: string
+  resolution: Resolution
+  references: string[]
+  light?: string
+  aspectRatio?: AspectRatio
+  /** Puts the sound of the clip under the new picture. */
+  keepSound: boolean
+  elements?: StudioElement[]
+}
+
+/** The editing room: a video with other sound under it. No model is involved. */
+export type SoundtrackSettings = {
+  kind: "soundtrack"
+  /** The prompt of the video, so both turn up in the same search. */
+  prompt: string
+  /** File key of the video. */
+  source: string
+  /** Volume of the sound it has already, from 0 to 100. */
+  volume: number
+  tracks: SoundTrack[]
+  /**
+   * What the video is, read from the generation that made it. An upscale is
+   * priced by this, so without it there is none.
+   */
+  clip?: Clip
+}
+
+export type MusicSettings = {
+  kind: "music"
+  prompt: string
+  duration: number
+  /** Without singing. */
+  instrumental: boolean
+}
+
+export type SoundEffectSettings = {
+  kind: "sound-effect"
+  prompt: string
+  duration: number
+  /** Ends where it begins, so it can repeat. */
+  loop: boolean
+}
+
 export type GenerationSettings =
   | VideoSettings
   | VideoEditSettings
@@ -249,6 +347,11 @@ export type GenerationSettings =
   | StoryboardSettings
   | FilmSettings
   | AdIdeasSettings
+  | ImageRetouchSettings
+  | VideoRetouchSettings
+  | SoundtrackSettings
+  | MusicSettings
+  | SoundEffectSettings
 
 /** A generation as the browser sees it, served by `/api/generations`. */
 export type Job = {
@@ -267,6 +370,8 @@ export type Job = {
   /** The film it was made for, and the shot of it, if any. */
   filmId: string | null
   shotId: string | null
+  /** The edit it was made from, if it was made from one. */
+  parentId: string | null
   error?: string
   /** While pending: the Trigger.dev run doing the work… */
   runId?: string
@@ -300,13 +405,10 @@ export function estimateUsd(settings: GenerationSettings) {
       )
     }
     case "video-edit":
-      // The clip is billed as input too, at a lower rate: about 1.2x a plain
-      // generation of the same length. One cent covers the direction step.
-      return (
-        editDuration(settings.clipDuration) *
-          EDIT_MODEL.usdPerSecond(settings.resolution, true) *
-          1.2 +
-        0.01
+      return editUsd(
+        EDIT_MODEL,
+        editDuration(settings.clipDuration),
+        settings.resolution
       )
     case "image": {
       const model = getImageModel(settings.model)!
@@ -351,6 +453,24 @@ export function estimateUsd(settings: GenerationSettings) {
       return 0.01
     case "film":
       return joinUsd(settings.duration, settings.resolution)
+    case "image-retouch": {
+      const model = getRetouchImageModel(settings.model)
+      if (!model) return FILL_MODEL.usd
+      const images =
+        1 + settings.references.length + imagesOf(settings.elements).length
+      return model.usdPerImage + images * (model.usdPerReference ?? 0)
+    }
+    case "video-retouch":
+      return editUsd(
+        getRetouchVideoModel(settings.model)!,
+        editDuration(settings.clipDuration),
+        settings.resolution
+      )
+    case "soundtrack":
+      return SOUNDTRACK_USD
+    case "music":
+    case "sound-effect":
+      return settings.duration * SOUND_MODELS[settings.kind].usdPerSecond
   }
 }
 
@@ -358,12 +478,10 @@ export function creditCost(settings: GenerationSettings) {
   return toCredits(estimateUsd(settings))
 }
 
+type Clip = { duration: number; resolution: Resolution; fps: number }
+
 /** The clip a generation made, or null when it did not make one. */
-export function clipOf(settings: GenerationSettings): {
-  duration: number
-  resolution: Resolution
-  fps: number
-} | null {
+export function clipOf(settings: GenerationSettings): Clip | null {
   switch (settings.kind) {
     case "video": {
       const { duration, resolution, model } = settings
@@ -391,6 +509,14 @@ export function clipOf(settings: GenerationSettings): {
       const { duration, resolution, fps } = settings
       return { duration, resolution, fps }
     }
+    case "video-retouch":
+      return {
+        duration: editDuration(settings.clipDuration),
+        resolution: settings.resolution,
+        fps: getRetouchVideoModel(settings.model)?.fps ?? 30,
+      }
+    case "soundtrack":
+      return settings.clip ?? null
     default:
       return null
   }
@@ -408,9 +534,14 @@ export function upscaleSettings(
   const { source } = asked
   const { prompt } = made
 
-  if (made.kind === "image") {
+  if (made.kind === "image" || made.kind === "image-retouch") {
     if (!/\.(jpg|png)$/.test(source)) return null
-    return { kind: "image-upscale", prompt, source, aspectRatio: made.aspectRatio }
+    if (made.kind === "image-retouch" && !made.size) return null
+    const aspectRatio =
+      made.kind === "image"
+        ? made.aspectRatio
+        : `${made.size!.width}:${made.size!.height}`
+    return { kind: "image-upscale", prompt, source, aspectRatio }
   }
 
   const clip = clipOf(made)
@@ -459,6 +590,19 @@ function referenceLimits(settings: GenerationSettings) {
     case "marketing": {
       const { name, references: limits } = MARKETING_MODEL
       const attached = settings.products.length
+      return { name, limits, attached, pinned: false }
+    }
+    case "image-retouch": {
+      // The model that fills goes by words alone: an @ stays plain text there.
+      const model = getRetouchImageModel(settings.model)
+      if (!model) return null
+      const { name, maxReferences } = model
+      const attached = 1 + settings.references.length
+      return { name, limits: { max: maxReferences }, attached, pinned: false }
+    }
+    case "video-retouch": {
+      const { name, references: limits } = getRetouchVideoModel(settings.model)!
+      const attached = settings.references.length
       return { name, limits, attached, pinned: false }
     }
     default:
@@ -580,7 +724,33 @@ export function mapFiles(
       return { ...settings, clips: settings.clips.map(change) }
     case "ad-ideas":
       return { ...settings, products: settings.products.map(change) }
+    case "image-retouch":
+      return {
+        ...settings,
+        source: change(settings.source),
+        references: settings.references.map(change),
+        mask: optional(settings.mask),
+        elements: called(settings.elements),
+      }
+    case "video-retouch":
+      return {
+        ...settings,
+        source: change(settings.source),
+        references: settings.references.map(change),
+        elements: called(settings.elements),
+      }
+    case "soundtrack":
+      return {
+        ...settings,
+        source: change(settings.source),
+        tracks: settings.tracks.map((track) => ({
+          ...track,
+          file: change(track.file),
+        })),
+      }
     case "audio":
+    case "music":
+    case "sound-effect":
     case "storyboard":
       return settings
   }
@@ -608,6 +778,15 @@ export function refusesFrames(
 
 function text(value: unknown, max: number) {
   return typeof value === "string" && value.length <= max ? value.trim() : null
+}
+
+function within(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && value >= min && value <= max
+}
+
+/** Whether the video models can work from a clip this long. */
+export function isEditable(seconds: unknown): seconds is number {
+  return within(seconds, EDIT_CLIP_SECONDS.min - 0.5, EDIT_CLIP_SECONDS.max + 0.5)
 }
 
 /**
@@ -675,13 +854,7 @@ export function parseGenerationSettings(
       if (prompt === null || !clip || !references) return null
       if (!EDIT_MODES.some((candidate) => candidate.id === mode)) return null
       if (!EDIT_MODEL.resolutions.includes(resolution as Resolution)) return null
-      if (
-        typeof clipDuration !== "number" ||
-        !(clipDuration >= EDIT_CLIP_SECONDS.min - 0.5) ||
-        !(clipDuration <= EDIT_CLIP_SECONDS.max + 0.5)
-      ) {
-        return null
-      }
+      if (!isEditable(clipDuration)) return null
       // There has to be something to change the clip into.
       if (!prompt && references.length === 0) return null
 
@@ -850,9 +1023,123 @@ export function parseGenerationSettings(
       }
     }
 
+    case "image-retouch": {
+      const prompt = text(input.prompt, 4000)
+      const source = image(input.source)
+      const tool = getRetouchTool(input.tool, "image")?.id
+      if (prompt === null || !source || !tool) return null
+      const made = { kind: "image-retouch" as const, tool, prompt, source }
+
+      if (tool === "area") {
+        const mask = file(input.mask, /\.png$/)
+        if (!mask) return null
+        return { ...made, model: FILL_MODEL.id, references: [], mask }
+      }
+      if (tool === "reframe") {
+        const aspectRatio = input.aspectRatio as ImageAspectRatio
+        if (!IMAGE_ASPECT_RATIOS.includes(aspectRatio)) return null
+        return { ...made, model: FILL_MODEL.id, references: [], aspectRatio }
+      }
+
+      const model = getRetouchImageModel(String(input.model))
+      const change = readChange(input, prompt, tool, images)
+      if (!model || !change) return null
+      return { ...made, model: model.id, ...change }
+    }
+
+    case "video-retouch": {
+      const prompt = text(input.prompt, 4000)
+      const source = file(input.source, /\.(mp4|mov)$/)
+      const tool = getRetouchTool(input.tool, "video")?.id
+      const model = getRetouchVideoModel(String(input.model))
+      const { clipDuration, keepSound } = input
+      const resolution = input.resolution as Resolution
+      const aspectRatio = input.aspectRatio as AspectRatio
+      if (prompt === null || !source || !tool || tool === "area") return null
+      if (!model?.resolutions.includes(resolution)) return null
+      if (!isEditable(clipDuration) || typeof keepSound !== "boolean") return null
+
+      const change =
+        tool === "reframe"
+          ? ASPECT_RATIOS.includes(aspectRatio) && { references: [], aspectRatio }
+          : readChange(input, prompt, tool, images)
+      if (!change) return null
+
+      return {
+        kind: "video-retouch",
+        tool,
+        prompt,
+        source,
+        clipDuration,
+        model: model.id,
+        resolution,
+        keepSound,
+        ...change,
+      }
+    }
+
+    // What the video is gets added by whoever can look it up.
+    case "soundtrack": {
+      const source = file(input.source, /\.(mp4|mov)$/)
+      const { volume, tracks } = input
+      if (!source || !within(volume, 0, 100) || !Array.isArray(tracks)) return null
+      if (tracks.length === 0 || tracks.length > SOUND_MAX_TRACKS) return null
+
+      const read = tracks.map((value): SoundTrack | null => {
+        const track = (typeof value === "object" && value ? value : {}) as Body
+        const audio = file(track.file, /\.(mp3|wav)$/)
+        const name = text(track.name, SOUND_NAME_MAX)
+        const { volume, start, loop } = track
+        if (!audio || !name || typeof loop !== "boolean") return null
+        if (!within(volume, 0, 100) || !within(start, 0, SOUND_MAX_START)) return null
+        return { file: audio, name, volume, start, loop }
+      })
+      if (read.includes(null)) return null
+
+      return {
+        kind: "soundtrack",
+        prompt: "",
+        source,
+        volume,
+        tracks: read as SoundTrack[],
+      }
+    }
+
+    case "music":
+    case "sound-effect": {
+      const { durations, maxChars } = SOUND_MODELS[input.kind]
+      const prompt = text(input.prompt, maxChars)
+      const { instrumental, loop } = input
+      const duration = input.duration as number
+      if (!prompt || !(durations as readonly number[]).includes(duration)) return null
+
+      if (input.kind === "music") {
+        if (typeof instrumental !== "boolean") return null
+        return { kind: "music", prompt, duration, instrumental }
+      }
+      if (typeof loop !== "boolean") return null
+      return { kind: "sound-effect", prompt, duration, loop }
+    }
+
     default:
       return null
   }
+}
+
+/** What a new person, background or light is made from; null when nothing says. */
+function readChange(
+  input: Body,
+  prompt: string,
+  tool: RetouchTool,
+  images: (value: unknown, max: number) => string[] | null
+) {
+  if (tool === "relight") {
+    const light = findChoice(LIGHTS, input.light)
+    return light ? { references: [], light: light.id } : null
+  }
+  const references = images(input.references ?? [], RETOUCH_MAX_REFERENCES)
+  if (!references || (!prompt && references.length === 0)) return null
+  return { references }
 }
 
 /** The Trigger.dev task that runs each kind of generation. */
@@ -869,4 +1156,9 @@ export const TASK_IDS = {
   storyboard: "storyboard",
   film: "join-film",
   "ad-ideas": "ad-ideas",
+  "image-retouch": "retouch-image",
+  "video-retouch": "retouch-video",
+  soundtrack: "mix-sound",
+  music: "generate-sound",
+  "sound-effect": "generate-sound",
 } as const satisfies Record<GenerationKind, string>

@@ -10,6 +10,7 @@ import { UploadSlot } from "@/components/studio/upload-slot"
 import { Composer, ComposerPrompt, pillSelectClass } from "@/components/studios/composer"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
+  DEFAULT_RESOLUTION,
   LIPSYNC_MODELS,
   getLipsyncModel,
   lipsyncDurations,
@@ -67,7 +68,7 @@ function LipsyncForm({ draft }: { draft: DraftSettings<"lipsync"> }) {
     keep(model.aspectRatios, draft.aspectRatio ?? "9:16")
   )
   const [resolution, setResolution] = useState<Resolution>(
-    keep(model.resolutions, draft.resolution ?? "720p")
+    keep(model.resolutions, draft.resolution ?? DEFAULT_RESOLUTION)
   )
 
   const voice = findChoice(LIPSYNC_VOICES, voiceId)!

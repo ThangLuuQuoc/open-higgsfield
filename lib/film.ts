@@ -1,4 +1,9 @@
-import { CINEMA_MODEL, type AspectRatio, type Resolution } from "@/lib/catalog"
+import {
+  CINEMA_MODEL,
+  DEFAULT_RESOLUTION,
+  type AspectRatio,
+  type Resolution,
+} from "@/lib/catalog"
 import type { CinemaSettings, FilmSettings, Job } from "@/lib/generation"
 import {
   CINEMA_APERTURES,
@@ -85,7 +90,7 @@ export const NEW_LOOK: FilmLook = {
   camera: CINEMA_CAMERAS[0].id,
   lens: CINEMA_LENSES[0].id,
   aspectRatio: "16:9",
-  resolution: "720p",
+  resolution: DEFAULT_RESOLUTION,
   audio: true,
 }
 

@@ -27,8 +27,9 @@ type VideoPlayerProps = {
   /** What the video shows, for screen readers. */
   label: string
   autoPlay?: boolean
-  /** Reports the video's real width over height once it is known. */
-  onRatio?: (ratio: number) => void
+  /** Given the video once its real size and length are known. */
+  onReady?: (video: HTMLVideoElement) => void
+  onError?: () => void
   className?: string
 }
 
@@ -40,7 +41,8 @@ export function VideoPlayer({
   src,
   label,
   autoPlay = false,
-  onRatio,
+  onReady,
+  onError,
   className,
 }: VideoPlayerProps) {
   const frame = useRef<HTMLDivElement>(null)
@@ -107,9 +109,10 @@ export function VideoPlayer({
           const element = event.currentTarget
           setDuration(element.duration)
           if (element.videoWidth && element.videoHeight) {
-            onRatio?.(element.videoWidth / element.videoHeight)
+            onReady?.(element)
           }
         }}
+        onError={onError}
         onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}

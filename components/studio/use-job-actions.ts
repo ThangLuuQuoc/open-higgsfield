@@ -2,10 +2,12 @@
 
 import { useRouter } from "next/navigation"
 import {
+  AudioLinesIcon,
   ClapperboardIcon,
   FilmIcon,
   ImagePlusIcon,
   MegaphoneIcon,
+  PersonStandingIcon,
   RefreshCwIcon,
   ReplaceIcon,
   ScissorsIcon,
@@ -15,7 +17,12 @@ import {
 } from "lucide-react"
 
 import { useAuth } from "@/components/auth/auth-provider"
-import { EDIT_CLIP_SECONDS, upscaleTargets } from "@/lib/catalog"
+import {
+  IMAGE_ASPECT_RATIOS,
+  nearestRatio,
+  ratioOf,
+  upscaleTargets,
+} from "@/lib/catalog"
 import {
   hasForm,
   openDraft,
@@ -23,8 +30,21 @@ import {
   type FormKind,
 } from "@/lib/draft"
 import { FILMS_PATH } from "@/lib/film"
-import { clipOf, upscaleSettings, type Job } from "@/lib/generation"
+import { clipOf, isEditable, upscaleSettings, type Job } from "@/lib/generation"
 import { mediaOf } from "@/lib/media"
+import { SOUND_TOOL, editPath, type EditTool } from "@/lib/retouch"
+import { trackOf } from "@/lib/soundtrack"
+
+/** The shape of an image, or the closest to it that the forms offer. */
+function shapeOf({ settings }: Job) {
+  const shape =
+    settings.kind === "image-retouch"
+      ? settings.size && settings.size.width / settings.size.height
+      : settings.kind === "image" || settings.kind === "image-upscale"
+        ? ratioOf(settings.aspectRatio)
+        : undefined
+  return shape && nearestRatio(IMAGE_ASPECT_RATIOS, shape)
+}
 
 export type JobAction = { label: string; icon: LucideIcon; run: () => void }
 
@@ -60,17 +80,22 @@ export function useJobActions(job: Job, index = 0) {
     router.push(openDraft(kind, orgId, draft))
   }
 
+  const edit = (file: string, tool?: EditTool) => () =>
+    router.push(editPath(file, tool))
+
   const uses: JobAction[] = []
   /** Less common places to use it, for a menu. */
   const moreUses: JobAction[] = []
 
   if (file && media === "image") {
     // An image keeps its shape where the next form lets it.
-    const aspectRatio =
-      settings.kind === "image" || settings.kind === "image-upscale"
-        ? settings.aspectRatio
-        : undefined
+    const aspectRatio = shapeOf(job) || undefined
     uses.push(
+      {
+        label: "Edit this image",
+        icon: ScissorsIcon,
+        run: edit(file),
+      },
       {
         label: "Make a video",
         icon: VideoIcon,
@@ -106,18 +131,35 @@ export function useJobActions(job: Job, index = 0) {
     )
   }
 
-  const clip = clipOf(settings)
-  if (
-    file &&
-    clip &&
-    clip.duration >= EDIT_CLIP_SECONDS.min &&
-    clip.duration <= EDIT_CLIP_SECONDS.max
-  ) {
+  if (file && media === "video") {
+    uses.push(
+      {
+        label: "Edit this video",
+        icon: ScissorsIcon,
+        run: edit(file),
+      },
+      {
+        label: SOUND_TOOL.name,
+        icon: AudioLinesIcon,
+        run: edit(file, SOUND_TOOL.id),
+      }
+    )
+    const clip = clipOf(settings)
+    if (clip && isEditable(clip.duration)) {
+      moreUses.push({
+        label: "Give its motion to others",
+        icon: PersonStandingIcon,
+        run: () =>
+          open("video-edit", { clip: file, clipDuration: clip.duration }),
+      })
+    }
+  }
+
+  if (file && media === "audio") {
     uses.push({
-      label: "Edit this video",
+      label: "Put it on a video",
       icon: ScissorsIcon,
-      run: () =>
-        open("video-edit", { clip: file, clipDuration: clip.duration }),
+      run: () => open("soundtrack", { tracks: [trackOf(job)] }),
     })
   }
 

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 
 const navItemClass = cn(
   buttonVariants({ variant: "ghost" }),
-  "rounded-md px-3 text-subtle data-active:bg-secondary data-active:text-foreground"
+  "rounded-md px-3 text-subtle max-lg:px-2 data-active:bg-secondary data-active:text-foreground"
 )
 
 export function TopNav() {
@@ -32,8 +32,14 @@ export function TopNav() {
           <NavLink href="/audio" className={navItemClass}>
             Audio
           </NavLink>
+          <NavLink href="/edit" className={navItemClass}>
+            Edit
+          </NavLink>
           <NavLink href="/studios" className={navItemClass}>
             Studios
+          </NavLink>
+          <NavLink href="/apps" className={navItemClass}>
+            Apps
           </NavLink>
           <NavLink href="/library" className={navItemClass}>
             Library

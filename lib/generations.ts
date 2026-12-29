@@ -2,12 +2,13 @@ import { auth, idempotencyKeys, runs, tasks } from "@trigger.dev/sdk"
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 
 import { refund } from "@/lib/credits"
-import { getDb, schema } from "@/lib/db"
+import { getDb, isUuid, schema } from "@/lib/db"
 import type { GenerationRow } from "@/lib/db/schema"
 import { resolveElements } from "@/lib/elements"
 import { joinTakes, readFilmLink } from "@/lib/films"
 import {
   TASK_IDS,
+  clipOf,
   filesOf,
   mapFiles,
   parseGenerationSettings,
@@ -21,12 +22,13 @@ import {
   MEDIA_KINDS,
   type LibraryPage,
   type Media,
+  type Versions,
 } from "@/lib/media"
 import {
   belongsTo,
   copyReference,
   deleteObjects,
-  generationIdOf,
+  keeperOf,
   ownsKey,
 } from "@/lib/storage"
 
@@ -35,6 +37,9 @@ const DISPATCH_GRACE_MS = 2 * 60 * 1000
 
 /** How many generations the library shows at a time. */
 const LIBRARY_PAGE = 48
+
+/** How many files the editing room offers to go on with. */
+const RECENT_EDITS = 12
 
 /** How many of the generations made for a film are looked at. */
 const FILM_JOBS = 300
@@ -58,6 +63,7 @@ export async function toJob(
     folderId: row.folderId,
     filmId: row.filmId,
     shotId: row.shotId,
+    parentId: row.parentId,
     outputs: row.outputs.map((output, index) => ({
       key: output.key,
       url: `/api/generations/${row.id}/file?i=${index}`,
@@ -209,6 +215,12 @@ async function toJobs(rows: GenerationRow[], userId: string) {
   )
 }
 
+/** Not removed, or removed while pending: those are loaded to be reconciled. */
+function alive() {
+  const { removedAt, status } = schema.generations
+  return or(isNull(removedAt), eq(status, "pending"))
+}
+
 /** An organization's generations of one kind, newest first. */
 export async function listJobs(
   orgId: string,
@@ -222,11 +234,7 @@ export async function listJobs(
       and(
         eq(schema.generations.orgId, orgId),
         eq(schema.generations.kind, kind),
-        // Removed ones are loaded while pending, only to be reconciled.
-        or(
-          isNull(schema.generations.removedAt),
-          eq(schema.generations.status, "pending")
-        )
+        alive()
       )
     )
     .orderBy(desc(schema.generations.createdAt))
@@ -248,15 +256,100 @@ export async function listFilmJobs(
       and(
         eq(schema.generations.orgId, orgId),
         eq(schema.generations.filmId, filmId),
-        or(
-          isNull(schema.generations.removedAt),
-          eq(schema.generations.status, "pending")
-        )
+        alive()
       )
     )
     .orderBy(desc(schema.generations.createdAt))
     .limit(FILM_JOBS)
 
+  return toJobs(rows, userId)
+}
+
+/** Where a file belongs in a line of edits. */
+type Line = { origin: string; parentId: string | null }
+
+/** The organization's generation that a stored file is kept with. */
+async function findKeeper(orgId: string, key: string) {
+  const id = keeperOf(key)
+  if (!id || !isUuid(id)) return null
+  const [row] = await getDb()
+    .select()
+    .from(schema.generations)
+    .where(
+      and(eq(schema.generations.id, id), eq(schema.generations.orgId, orgId))
+    )
+  return row ?? null
+}
+
+function isOutputOf(row: GenerationRow, key: string) {
+  return row.outputs.some((output) => output.key === key)
+}
+
+/** Which file an edit of this one goes back to, and through which edit. */
+async function lineOf(orgId: string, key: string): Promise<Line> {
+  const row = await findKeeper(orgId, key)
+  if (row?.origin) {
+    if (isOutputOf(row, key)) return { origin: row.origin, parentId: row.id }
+    // Its copy of what it was made from is that same file over again.
+    if ("source" in row.settings && row.settings.source === key) {
+      return { origin: row.origin, parentId: row.parentId }
+    }
+  }
+  return { origin: key, parentId: null }
+}
+
+/** Everything made out of the file this one goes back to, oldest first. */
+export async function listVersions(
+  orgId: string,
+  userId: string,
+  key: string
+): Promise<Versions> {
+  const { origin } = await lineOf(orgId, key)
+  const { generations } = schema
+  const rows = await getDb()
+    .select()
+    .from(generations)
+    .where(
+      and(
+        eq(generations.orgId, orgId),
+        eq(generations.origin, origin),
+        alive()
+      )
+    )
+    .orderBy(generations.createdAt)
+
+  const versions = await toJobs(rows, userId)
+  // An upload is gone after a day. An edit made from it has its own copy.
+  const first = versions.find((version) => !version.parentId)?.settings
+  return {
+    original: first && "source" in first ? first.source : origin,
+    versions,
+  }
+}
+
+/** The newest edit of each file the organization worked on last. */
+export async function listRecentEdits(orgId: string, userId: string) {
+  const { generations } = schema
+  const db = getDb()
+  const newest = db
+    .selectDistinctOn([generations.origin], { id: generations.id })
+    .from(generations)
+    .where(
+      and(
+        eq(generations.orgId, orgId),
+        inArray(generations.kind, ["image-retouch", "video-retouch", "soundtrack"]),
+        eq(generations.status, "completed"),
+        isNull(generations.removedAt)
+      )
+    )
+    .orderBy(generations.origin, desc(generations.createdAt))
+
+  const rows = await db
+    .select()
+    .from(generations)
+    .where(inArray(generations.id, newest))
+    .orderBy(desc(generations.createdAt))
+    .limit(RECENT_EDITS)
   return toJobs(rows, userId)
 }
 
@@ -331,25 +424,13 @@ export async function listLibrary(
   }
 }
 
-/** One stored result of the organization's, by its key. */
-async function findOutput(orgId: string, key: string) {
-  const id = generationIdOf(key)
-  if (!id || !ownsKey(orgId, key)) return null
-
-  const [row] = await getDb()
-    .select()
-    .from(schema.generations)
-    .where(
-      and(eq(schema.generations.id, id), eq(schema.generations.orgId, orgId))
-    )
-  return row?.outputs.some((output) => output.key === key) ? row : null
-}
-
-/** What to generate, and the film it is for, if any. */
+/** What to generate, and what it belongs to: a film, or a line of edits. */
 type GenerationRequest = {
   settings: GenerationSettings
   filmId: string | null
   shotId: string | null
+  origin: string | null
+  parentId: string | null
 }
 
 /**
@@ -372,13 +453,17 @@ export async function parseRequest(
     link && kind === "film"
       ? await joinTakes(orgId, link.film, link.takes)
       : await parseSettings(orgId, body)
-  return (
-    settings && {
-      settings,
-      filmId: link?.film.id ?? null,
-      shotId: (kind === "cinema" && link?.shotId) || null,
-    }
-  )
+  if (!settings) return null
+
+  const line = "source" in settings && (await lineOf(orgId, settings.source))
+  return {
+    settings,
+    filmId: link?.film.id ?? null,
+    shotId: (kind === "cinema" && link?.shotId) || null,
+    origin: null,
+    parentId: null,
+    ...line,
+  }
 }
 
 /**
@@ -394,14 +479,26 @@ async function parseSettings(
   const { kind, source, model, resolution } = body as Record<string, unknown>
   if (kind === "image-upscale" || kind === "video-upscale") {
     if (typeof source !== "string") return null
-    const made = await findOutput(orgId, source)
+    const made = await findKeeper(orgId, source)
     const settings =
-      made && upscaleSettings(made.settings, { source, model, resolution })
+      made && isOutputOf(made, source)
+        ? upscaleSettings(made.settings, { source, model, resolution })
+        : null
     // What was made decides the kind; anything else was not what was asked.
     return settings?.kind === kind ? settings : null
   }
 
   const settings = parseGenerationSettings(body, (key) => ownsKey(orgId, key))
+  if (settings?.kind === "soundtrack") {
+    const { source } = settings
+    const made = await findKeeper(orgId, source)
+    // Made again, it starts from the copy the first one kept of its video.
+    const again =
+      made?.settings.kind === "soundtrack" && made.settings.source === source
+    if (!made || !(again || isOutputOf(made, source))) return settings
+    const clip = clipOf(made.settings) ?? undefined
+    return { ...settings, prompt: made.settings.prompt, clip }
+  }
   return (
     settings &&
     resolveElements(orgId, settings, (body as { elements?: unknown }).elements)

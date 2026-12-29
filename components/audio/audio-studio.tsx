@@ -1,9 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { DownloadIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 
 import { ClipPlayer } from "@/components/audio/clip-player"
+import { NavLink } from "@/components/nav-link"
+import { describeJob } from "@/components/studio/describe-job"
 import { Rail, StudioLayout } from "@/components/studio/studio-layout"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { JobMenu } from "@/components/studio/job-menu"
@@ -27,36 +29,71 @@ import {
 } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
+import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Panel, PanelHeader } from "@/components/video/panel"
 import {
+  SOUND_MODELS,
   SPEECH_MAX_CHARS,
   SPEECH_MODELS,
   VOICES,
   formatCredits,
   getSpeechModel,
-  getVoice,
   toCredits,
 } from "@/lib/catalog"
 import { useDraft, type DraftSettings } from "@/lib/draft"
-import type { AudioSettings, Job } from "@/lib/generation"
+import type {
+  AudioSettings,
+  Job,
+  MusicSettings,
+  SoundEffectSettings,
+} from "@/lib/generation"
 import { removeJob, useJobs } from "@/lib/jobs"
 import { cn, keep } from "@/lib/utils"
+
+type AudioKind = "audio" | "music" | "sound-effect"
+
+const TABS = [
+  { href: "/audio", label: "Voice" },
+  { href: "/audio/music", label: "Music" },
+  { href: "/audio/effects", label: "Effects" },
+]
+
+function AudioTabs() {
+  return (
+    <nav aria-label="Audio tools" className="flex shrink-0 gap-5 border-b">
+      {TABS.map(({ href, label }) => (
+        <NavLink
+          key={href}
+          href={href}
+          exact
+          className="flex h-9 items-center border-b-2 border-transparent text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:text-foreground data-active:border-primary data-active:font-semibold data-active:text-foreground"
+        >
+          {label}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
 
 const clipClass = "flex min-h-33 shrink-0 items-center gap-4.5 rounded-xl border px-4.5 py-4"
 
 function Clip({ job }: { job: Job }) {
-  const settings = job.settings as AudioSettings
-  const voice = getVoice(settings.voice)
+  const { settings } = job
+  const { title } = describeJob(job)
   const output = job.outputs[0]
+  const spec =
+    settings.kind === "audio"
+      ? (getSpeechModel(settings.model)?.name ?? settings.model)
+      : `${(settings as MusicSettings | SoundEffectSettings).duration}s`
 
   const remove = (
     <Button
       variant="secondary"
       size="icon"
       aria-label="Remove"
-      onClick={() => removeJob("audio", job.id)}
+      onClick={() => removeJob(settings.kind, job.id)}
       className="rounded-md"
     >
       <Trash2Icon />
@@ -101,22 +138,19 @@ function Clip({ job }: { job: Job }) {
   }
 
   return (
-    <li className={cn(clipClass, "bg-background")}>
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-        <ClipPlayer src={output.url} label={`${voice?.name ?? "voiceover"} clip`} />
+    <li className={cn(clipClass, "bg-background max-sm:flex-wrap")}>
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5 max-sm:basis-full">
+        <ClipPlayer src={output.url} label={`${title} clip`} />
         <p className="line-clamp-2 text-[13px]/4.75 text-muted-foreground">
           {settings.prompt}
         </p>
       </div>
-      <div className="flex w-37.5 shrink-0 flex-col gap-2">
+      <div className="flex w-37.5 shrink-0 flex-col gap-2 max-sm:w-auto max-sm:flex-1">
         <p className="font-heading text-[15px] font-bold text-primary uppercase">
-          {voice?.name}
+          {title}
         </p>
         <div className="flex flex-wrap gap-1.5">
-          {[
-            getSpeechModel(settings.model)?.name ?? settings.model,
-            formatCredits(job.credits),
-          ].map((spec) => (
+          {[spec, formatCredits(job.credits)].map((spec) => (
             <Badge
               key={spec}
               variant="secondary"
@@ -128,7 +162,7 @@ function Clip({ job }: { job: Job }) {
         </div>
         <p className="text-xs text-faint">{formatTimestamp(job.createdAt)}</p>
       </div>
-      <div className="flex shrink-0 flex-col gap-1.5">
+      <div className="flex shrink-0 flex-col gap-1.5 max-sm:flex-row">
         <a
           href={`${output.url}&download`}
           aria-label="Download"
@@ -146,14 +180,60 @@ function Clip({ job }: { job: Job }) {
   )
 }
 
+const NOTHING: Record<AudioKind, { title: string; description: string }> = {
+  audio: {
+    title: "Ready to give your scene a voice?",
+    description: "Voiceovers your organization records show up here.",
+  },
+  music: {
+    title: "What should it sound like?",
+    description: "Music your organization makes shows up here.",
+  },
+  "sound-effect": {
+    title: "Make something to hear",
+    description: "Sound effects your organization makes show up here.",
+  },
+}
+
+/** The organization's clips of one kind, newest first. */
+function History({ kind }: { kind: AudioKind }) {
+  const jobs = useJobs(kind)
+  const { title, description } = NOTHING[kind]
+
+  return (
+    <Panel>
+      <PanelHeader>
+        <h2 className="font-heading text-lg/5.5 font-bold uppercase">History</h2>
+      </PanelHeader>
+      {jobs.length === 0 ? (
+        <Empty className="flex-1">
+          <EmptyHeader>
+            <EmptyTitle className="font-heading font-bold uppercase">
+              {title}
+            </EmptyTitle>
+            <EmptyDescription>{description}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <ScrollArea className="min-h-0 flex-1">
+          <ul className="flex flex-col gap-2.5 px-4 pb-4">
+            {jobs.map((job) => (
+              <Clip key={job.id} job={job} />
+            ))}
+          </ul>
+        </ScrollArea>
+      )}
+    </Panel>
+  )
+}
+
 /** Text to Speech: a script, a voice and a model, and the clips made so far. */
-export function AudioStudio() {
+export function SpeechStudio() {
   const draft = useDraft("audio")
   return <SpeechForm key={draft.id} draft={draft.settings} />
 }
 
 function SpeechForm({ draft }: { draft: DraftSettings<"audio"> }) {
-  const jobs = useJobs("audio")
   const [script, setScript] = useState(draft.prompt ?? "")
   const [voice, setVoice] = useState(
     keep(VOICES.map((candidate) => candidate.id), draft.voice)
@@ -173,11 +253,8 @@ function SpeechForm({ draft }: { draft: DraftSettings<"audio"> }) {
   return (
     <StudioLayout>
       <Rail>
-        <div className="flex shrink-0 border-b">
-          <h1 className="flex h-9 items-center border-b-2 border-primary text-sm font-semibold">
-            Text to Speech
-          </h1>
-        </div>
+        <h1 className="sr-only">Text to speech</h1>
+        <AudioTabs />
 
         <InputGroup className="min-h-50 shrink-0 rounded-xl">
           <InputGroupAddon align="block-start" className="px-3 pt-3">
@@ -256,31 +333,148 @@ function SpeechForm({ draft }: { draft: DraftSettings<"audio"> }) {
         />
       </Rail>
 
-      <Panel>
-        <PanelHeader>
-          <h2 className="font-heading text-lg/5.5 font-bold uppercase">History</h2>
-        </PanelHeader>
-        {jobs.length === 0 ? (
-          <Empty className="flex-1">
-            <EmptyHeader>
-              <EmptyTitle className="font-heading font-bold uppercase">
-                Ready to give your scene a voice?
-              </EmptyTitle>
-              <EmptyDescription>
-                Voiceovers your organization records show up here.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <ScrollArea className="min-h-0 flex-1">
-            <ul className="flex flex-col gap-2.5 px-4 pb-4">
-              {jobs.map((job) => (
-                <Clip key={job.id} job={job} />
-              ))}
-            </ul>
-          </ScrollArea>
+      <History kind="audio" />
+    </StudioLayout>
+  )
+}
+
+/** The form both kinds of sound share: what to make, and for how long. */
+function SoundRail({
+  title,
+  settings,
+  onPromptChange,
+  onDurationChange,
+  placeholder,
+  children,
+}: {
+  title: string
+  settings: MusicSettings | SoundEffectSettings
+  onPromptChange: (prompt: string) => void
+  onDurationChange: (duration: number) => void
+  placeholder: string
+  /** What only one of them has. */
+  children: React.ReactNode
+}) {
+  const id = useId()
+  const { durations, maxChars, name } = SOUND_MODELS[settings.kind]
+  const prompt = settings.prompt.trim()
+
+  return (
+    <Rail>
+      <h1 className="sr-only">{title}</h1>
+      <AudioTabs />
+
+      <InputGroup className="min-h-50 shrink-0 rounded-xl">
+        <InputGroupAddon align="block-start" className="px-3 pt-3">
+          <Label htmlFor={id} className="text-xs/4 text-muted-foreground">
+            What it should sound like
+          </Label>
+        </InputGroupAddon>
+        <InputGroupTextarea
+          id={id}
+          value={settings.prompt}
+          maxLength={maxChars}
+          onChange={(event) => onPromptChange(event.target.value)}
+          placeholder={placeholder}
+          className="px-3 py-1.5 text-sm/5.25 placeholder:text-faint md:text-sm/5.25"
+        />
+        <InputGroupAddon
+          align="block-end"
+          className="justify-end px-3 pb-2.5 text-[11px] text-faint tabular-nums"
+        >
+          {settings.prompt.length.toLocaleString()} / {maxChars.toLocaleString()}
+        </InputGroupAddon>
+      </InputGroup>
+
+      <div className="grid shrink-0 grid-cols-2 gap-2">
+        <OptionSelect
+          label="Duration"
+          value={settings.duration}
+          onValueChange={onDurationChange}
+          options={durations.map((value) => ({
+            value,
+            label: value < 60 ? `${value}s` : `${value / 60} min`,
+          }))}
+        />
+        {children}
+      </div>
+      <p className="shrink-0 text-xs/4.5 text-muted-foreground">Made with {name}.</p>
+
+      <GenerateButton
+        settings={prompt ? { ...settings, prompt } : null}
+        estimate={toCredits(
+          settings.duration * SOUND_MODELS[settings.kind].usdPerSecond
         )}
-      </Panel>
+        onStarted={() => onPromptChange("")}
+      />
+    </Rail>
+  )
+}
+
+const optionToggleClass = "h-10 rounded-[12px] text-[13px] font-semibold"
+
+export function MusicStudio() {
+  const draft = useDraft("music")
+  return <MusicForm key={draft.id} draft={draft.settings} />
+}
+
+function MusicForm({ draft }: { draft: DraftSettings<"music"> }) {
+  const [prompt, setPrompt] = useState(draft.prompt ?? "")
+  const [duration, setDuration] = useState(draft.duration ?? 30)
+  const [instrumental, setInstrumental] = useState(draft.instrumental ?? true)
+
+  return (
+    <StudioLayout>
+      <SoundRail
+        title="Music"
+        settings={{ kind: "music", prompt, duration, instrumental }}
+        onPromptChange={setPrompt}
+        onDurationChange={setDuration}
+        placeholder="Warm lo-fi beat with a soft piano, slow, for a rainy evening"
+      >
+        <Toggle
+          variant="outline"
+          pressed={!instrumental}
+          onPressedChange={(singing) => setInstrumental(!singing)}
+          className={optionToggleClass}
+        >
+          {instrumental ? "No singing" : "With singing"}
+        </Toggle>
+      </SoundRail>
+      <History kind="music" />
+    </StudioLayout>
+  )
+}
+
+export function EffectsStudio() {
+  const draft = useDraft("sound-effect")
+  return <EffectsForm key={draft.id} draft={draft.settings} />
+}
+
+function EffectsForm({ draft }: { draft: DraftSettings<"sound-effect"> }) {
+  const [prompt, setPrompt] = useState(draft.prompt ?? "")
+  const [duration, setDuration] = useState(draft.duration ?? 5)
+  const [loop, setLoop] = useState(draft.loop ?? false)
+
+  return (
+    <StudioLayout>
+      <SoundRail
+        title="Sound effects"
+        settings={{ kind: "sound-effect", prompt, duration, loop }}
+        onPromptChange={setPrompt}
+        onDurationChange={setDuration}
+        placeholder="Heavy wooden door creaks open, then rain outside"
+      >
+        <Toggle
+          variant="outline"
+          pressed={loop}
+          onPressedChange={setLoop}
+          className={optionToggleClass}
+        >
+          {loop ? "Loops" : "Plays once"}
+        </Toggle>
+      </SoundRail>
+      <History kind="sound-effect" />
     </StudioLayout>
   )
 }

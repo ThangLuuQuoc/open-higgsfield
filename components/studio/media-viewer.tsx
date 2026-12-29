@@ -11,6 +11,7 @@ import {
   DownloadIcon,
   FolderIcon,
   ScalingIcon,
+  Share2Icon,
   Trash2Icon,
   XIcon,
   type LucideIcon,
@@ -21,6 +22,7 @@ import { FolderNameDialog } from "@/components/library/folder-dialogs"
 import { describeJob } from "@/components/studio/describe-job"
 import { FavoriteButton } from "@/components/studio/favorite-button"
 import { FolderMenuItems } from "@/components/studio/folder-menu"
+import { ShareDialog } from "@/components/studio/share-dialog"
 import { UpscaleDialog } from "@/components/studio/upscale-dialog"
 import {
   canBeElement,
@@ -115,6 +117,10 @@ function Actions({
   const [upscaling, setUpscaling] = useState(false)
   const [naming, setNaming] = useState(false)
   const [keeping, setKeeping] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const outputType = job.outputs[index]?.contentType ?? ""
+  const shareable =
+    outputType.startsWith("image/") || outputType.startsWith("video/")
 
   const start = (action: JobAction) => () => {
     onLeave()
@@ -169,6 +175,13 @@ function Actions({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      {shareable && (
+        <ActionButton
+          label="Share"
+          icon={Share2Icon}
+          onClick={() => setSharing(true)}
+        />
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -179,6 +192,13 @@ function Actions({
           <FolderMenuItems job={job} onNew={() => setNaming(true)} />
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <ShareDialog
+        generationId={job.id}
+        output={index}
+        open={sharing}
+        onOpenChange={setSharing}
+      />
 
       <UpscaleDialog
         job={job}
@@ -286,7 +306,12 @@ export function MediaViewer({ job, index, onIndexChange }: MediaViewerProps) {
                       src={output.url}
                       label={job.settings.prompt || title}
                       autoPlay
-                      onRatio={(next) => setMeasured({ url: output.url, ratio: next })}
+                      onReady={(video) =>
+                        setMeasured({
+                          url: output.url,
+                          ratio: video.videoWidth / video.videoHeight,
+                        })
+                      }
                       className="size-full"
                     />
                   )}

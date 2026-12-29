@@ -28,6 +28,11 @@ type GenerateButtonProps = {
   batch?: { settings: GenerationSettings; film?: FilmRequest }[]
   /** Cost to show while `settings` is still incomplete. */
   estimate?: number
+  /**
+   * Finishes `settings` once the button is pressed, for a file that is only
+   * stored then. Rejects with a `StartError` when that does not work.
+   */
+  prepare?: () => Promise<GenerationSettings>
   /** Given the job that started, or the last one of a batch. */
   onStarted?: (job: Job) => void
   /** What the button says, when it does something other than generate. */
@@ -50,6 +55,7 @@ export function GenerateButton({
   film,
   batch,
   estimate,
+  prepare,
   onStarted,
   label = "Generate",
   tall = false,
@@ -80,7 +86,8 @@ export function GenerateButton({
     setError(null)
     try {
       let job: Job | undefined
-      for (const request of requests) {
+      const ready = prepare ? [{ settings: await prepare(), film }] : requests
+      for (const request of ready) {
         job = await startJob(request.settings, request.film)
       }
       if (job) onStarted?.(job)

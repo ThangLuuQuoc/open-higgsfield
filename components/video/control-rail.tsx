@@ -25,6 +25,8 @@ import { Label } from "@/components/ui/label"
 import { Toggle } from "@/components/ui/toggle"
 import { RailTabs } from "@/components/video/rail-tabs"
 import {
+  DEFAULT_RESOLUTION,
+  DEFAULT_VIDEO_MODEL,
   VIDEO_MODELS,
   toCredits,
   type AspectRatio,
@@ -57,7 +59,10 @@ function ControlForm({ draft }: { draft: DraftSettings<"video"> }) {
   const [enhance, setEnhance] = useState(draft.enhance ?? true)
   const [audio, setAudio] = useState(draft.audio ?? true)
   const [modelId, setModelId] = useState(
-    keep(VIDEO_MODELS.map((candidate) => candidate.id), draft.model)
+    keep(
+      VIDEO_MODELS.map((candidate) => candidate.id),
+      draft.model ?? DEFAULT_VIDEO_MODEL
+    )
   )
   const model = VIDEO_MODELS.find((candidate) => candidate.id === modelId)!
   const [duration, setDuration] = useState(
@@ -67,7 +72,7 @@ function ControlForm({ draft }: { draft: DraftSettings<"video"> }) {
     keep(model.aspectRatios, draft.aspectRatio ?? "16:9")
   )
   const [resolution, setResolution] = useState<Resolution>(
-    keep(model.resolutions, draft.resolution ?? "720p")
+    keep(model.resolutions, draft.resolution ?? DEFAULT_RESOLUTION)
   )
   const [startFrame, setStartFrame] = useState<Upload | null>(() =>
     draft.startFrame ? storedFile(draft.startFrame) : null

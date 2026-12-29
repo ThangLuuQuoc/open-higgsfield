@@ -22,6 +22,7 @@ import {
 } from "@/components/studios/composer"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
+  DEFAULT_RESOLUTION,
   MARKETING_DURATIONS,
   MARKETING_MODEL,
   type AspectRatio,
@@ -84,7 +85,7 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
     draft.aspectRatio ?? "9:16"
   )
   const [resolution, setResolution] = useState<Resolution>(
-    draft.resolution ?? "720p"
+    draft.resolution ?? DEFAULT_RESOLUTION
   )
 
   const [ideasId, setIdeasId] = useState<string>()

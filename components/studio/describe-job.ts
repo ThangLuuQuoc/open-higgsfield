@@ -1,7 +1,9 @@
 import { formatTimestamp } from "@/components/studio/job-meta"
 import {
   EDIT_MODES,
+  FILL_MODEL,
   IMAGE_UPSCALE,
+  SOUND_MODELS,
   getImageModel,
   getSpeechModel,
   getVideoModel,
@@ -10,6 +12,8 @@ import {
 } from "@/lib/catalog"
 import { editDuration, elementsOf, type Job } from "@/lib/generation"
 import { getPreset } from "@/lib/presets"
+import { LIGHTS, RETOUCH_TOOLS, SOUND_TOOL } from "@/lib/retouch"
+import { findChoice } from "@/lib/studios"
 import { describeStudioJob, isStudioSettings } from "@/lib/studio-jobs"
 
 /** The name and facts a job is shown with, whichever screen made it. */
@@ -118,6 +122,73 @@ export function describeJob(job: Job) {
           label: "Model",
           value: getSpeechModel(settings.model)?.name ?? settings.model,
         },
+        created,
+      ],
+    }
+  }
+  if (settings.kind === "music" || settings.kind === "sound-effect") {
+    const music = settings.kind === "music"
+    const title = music ? "Music" : "Sound effect"
+    return {
+      title,
+      type: title,
+      ratio: "16:9",
+      details: [
+        { label: "Model", value: SOUND_MODELS[settings.kind].name },
+        { label: "Duration", value: `${settings.duration}s` },
+        settings.kind === "music"
+          ? { label: "Singing", value: settings.instrumental ? "None" : "Allowed" }
+          : { label: "Loops", value: settings.loop ? "Yes" : "No" },
+        created,
+      ],
+    }
+  }
+  if (settings.kind === "image-retouch" || settings.kind === "video-retouch") {
+    const image = settings.kind === "image-retouch"
+    const { aspectRatio } = settings
+    const size = settings.kind === "image-retouch" ? settings.size : undefined
+    const model = image
+      ? (getImageModel(settings.model) ?? FILL_MODEL)
+      : getVideoModel(settings.model)
+    const light = findChoice(LIGHTS, settings.light)
+    return {
+      title: RETOUCH_TOOLS.find(({ id }) => id === settings.tool)!.name,
+      type: image ? "Edited image" : "Edited video",
+      ratio: size
+        ? `${size.width}:${size.height}`
+        : (aspectRatio ?? (image ? "1:1" : "16:9")),
+      details: [
+        { label: "Model", value: model?.name ?? settings.model },
+        ...(light ? [{ label: "Light", value: light.name }] : []),
+        ...(aspectRatio ? [{ label: "Aspect ratio", value: aspectRatio }] : []),
+        ...(size
+          ? [{ label: "Size", value: `${size.width} × ${size.height}` }]
+          : []),
+        ...(settings.kind === "video-retouch"
+          ? [
+              {
+                label: "Duration",
+                value: `${editDuration(settings.clipDuration)}s`,
+              },
+              { label: "Resolution", value: settings.resolution },
+              { label: "Sound", value: settings.keepSound ? "Kept" : "New" },
+            ]
+          : []),
+        ...elements,
+        created,
+      ],
+    }
+  }
+  if (settings.kind === "soundtrack") {
+    return {
+      title: SOUND_TOOL.name,
+      type: "Video with sound",
+      ratio: "16:9",
+      details: [
+        ...settings.tracks.map((track, index) => ({
+          label: `Sound ${index + 1}`,
+          value: track.name,
+        })),
         created,
       ],
     }

@@ -1,36 +1,24 @@
-import { createWriteStream } from "node:fs"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import { Readable } from "node:stream"
-import { pipeline } from "node:stream/promises"
-import type { ReadableStream } from "node:stream/web"
 import { AbortTaskRunError, task } from "@trigger.dev/sdk"
 import { log } from "./log"
 
 import { FILM_STEPS } from "@/lib/film"
 import { deleteObjects } from "@/lib/storage"
-import { joinClips, readClip } from "@/src/trigger/ffmpeg"
+import { inFolder, joinClips, readClip } from "@/src/trigger/ffmpeg"
 import {
   completeGeneration,
   loadGeneration,
-  referenceUrl,
   reportStep,
+  saveReference,
   settleFailure,
   type GenerationPayload,
 } from "@/src/trigger/shared"
 
 /** Saves one of our stored clips on this machine and looks at what it is. */
 async function fetchClip(key: string, index: number, folder: string) {
-  const response = await fetch(await referenceUrl(key))
   const path = join(folder, `take-${index}.mp4`)
-  if (response.ok && response.body) {
-    await pipeline(
-      Readable.fromWeb(response.body as ReadableStream),
-      createWriteStream(path)
-    )
-  }
-  const clip = response.ok ? await readClip(path) : null
+  const clip = (await saveReference(key, path)) ? await readClip(path) : null
   if (!clip) {
     throw new AbortTaskRunError(`Shot ${index + 1} could not be read.`)
   }
@@ -52,8 +40,7 @@ export const joinFilmTask = task({
     const settings = row.settings
     if (settings.kind !== "film") throw new AbortTaskRunError("Not a film.")
 
-    const folder = await mkdtemp(join(tmpdir(), "film-"))
-    try {
+    return inFolder(async (folder) => {
       reportStep(FILM_STEPS[0])
       const clips = await Promise.all(
         settings.clips.map((key, index) => fetchClip(key, index, folder))
@@ -73,8 +60,6 @@ export const joinFilmTask = task({
       // The film has its own file now, and the takes still have theirs.
       await deleteObjects(settings.clips)
       return result
-    } finally {
-      await rm(folder, { recursive: true, force: true })
-    }
+    })
   },
 })

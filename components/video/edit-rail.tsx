@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { RailTabs } from "@/components/video/rail-tabs"
 import {
+  DEFAULT_RESOLUTION,
   EDIT_CLIP_SECONDS,
   EDIT_MAX_REFERENCES,
   EDIT_MODEL,
@@ -92,7 +93,7 @@ function EditForm({ draft }: { draft: DraftSettings<"video-edit"> }) {
   )
   const [prompt, setPrompt] = useState(draft.prompt ?? "")
   const [resolution, setResolution] = useState<Resolution>(
-    draft.resolution ?? "720p"
+    draft.resolution ?? DEFAULT_RESOLUTION
   )
 
   const mentions = useMentions(prompt, setPrompt)

@@ -11,9 +11,15 @@ import { cn } from "@/lib/utils"
 
 const IMAGE_TYPES = "image/jpeg,image/png,image/webp"
 const VIDEO_TYPES = "video/mp4,video/quicktime"
+const ACCEPTED = {
+  image: IMAGE_TYPES,
+  video: VIDEO_TYPES,
+  any: `${IMAGE_TYPES},${VIDEO_TYPES}`,
+}
 
 type UploadSlotProps = {
-  kind: "image" | "video"
+  /** "any" is for a slot that hands on what it is given and stays empty. */
+  kind: keyof typeof ACCEPTED
   label: string
   value: Upload | null
   onChange: (upload: Upload | null) => void
@@ -124,7 +130,7 @@ export function UploadSlot({
       <input
         id={id}
         type="file"
-        accept={kind === "video" ? VIDEO_TYPES : IMAGE_TYPES}
+        accept={ACCEPTED[kind]}
         disabled={disabled || uploading}
         className="sr-only"
         onChange={(event) => {

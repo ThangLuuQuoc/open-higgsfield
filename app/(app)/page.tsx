@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import { FeaturedAppsRail } from "@/components/apps/app-cards"
 import { NewBadge } from "@/components/new-badge"
 import { FormatRail, GenreRail } from "@/components/studio-rails"
 import { TrendingPresets } from "@/components/trending-presets"
@@ -37,20 +38,20 @@ const tools: Tool[] = [
     featured: true,
   },
   {
-    title: "Edit Video",
-    description: "Transfer motion or swap an element",
+    title: "Edit",
+    description: "Change one thing in an image or video",
     icon: ScissorsIcon,
-    href: "/video/edit",
+    href: "/edit",
   },
   {
     title: "Image",
-    description: "Generate and edit stills",
+    description: "Generate stills from a prompt",
     icon: ImageIcon,
     href: "/image",
   },
   {
     title: "Audio",
-    description: "Turn a script into a voiceover",
+    description: "Voiceovers, music and sound effects",
     icon: AudioLinesIcon,
     href: "/audio",
   },
@@ -277,6 +278,16 @@ export default function ExplorePage() {
           {tools.map((tool) => (
             <ToolCard key={tool.title} tool={tool} />
           ))}
+        </section>
+
+        <section className="flex shrink-0 flex-col gap-3.5">
+          <RailHeader
+            title="One-tap apps"
+            hint="Ready-made setups for video, ads and edits"
+            href="/apps"
+            link="All apps"
+          />
+          <FeaturedAppsRail />
         </section>
 
         <section className="flex shrink-0 flex-col gap-3.5">

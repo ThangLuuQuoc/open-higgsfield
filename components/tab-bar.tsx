@@ -4,6 +4,8 @@ import {
   CompassIcon,
   ImageIcon,
   LibraryIcon,
+  ScissorsIcon,
+  SparklesIcon,
   VideoIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -15,7 +17,9 @@ const tabs: { href: string; label: string; icon: LucideIcon; exact?: boolean }[]
   { href: "/video", label: "Video", icon: VideoIcon },
   { href: "/image", label: "Image", icon: ImageIcon },
   { href: "/audio", label: "Audio", icon: AudioLinesIcon },
+  { href: "/edit", label: "Edit", icon: ScissorsIcon },
   { href: "/studios", label: "Studios", icon: ClapperboardIcon },
+  { href: "/apps", label: "Apps", icon: SparklesIcon },
   { href: "/library", label: "Library", icon: LibraryIcon },
 ]
 
@@ -24,7 +28,7 @@ export function TabBar() {
   return (
     <nav
       aria-label="Main"
-      className="flex h-16 shrink-0 gap-1 border-t bg-background px-2 py-1.5 md:hidden"
+      className="flex h-16 shrink-0 gap-0.5 border-t bg-background px-1.5 py-1.5 md:hidden"
     >
       {tabs.map((tab) => (
         <NavLink

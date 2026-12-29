@@ -59,10 +59,10 @@ function OrganizationMenu() {
           {initial(active?.name ?? "")}
         </span>
         {/* The avatar alone until there is room for the name. */}
-        <span className="truncate max-lg:hidden">
+        <span className="truncate max-xl:hidden">
           {active?.name ?? "No organization"}
         </span>
-        <ChevronsUpDownIcon className="text-faint max-lg:hidden" />
+        <ChevronsUpDownIcon className="text-faint max-xl:hidden" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         {organizations.length > 0 && (
@@ -184,7 +184,7 @@ export function AccountActions() {
         href="/pricing"
         className={cn(
           buttonVariants({ size: "lg" }),
-          "px-3.5 text-[13px] font-semibold max-sm:hidden"
+          "px-3.5 text-[13px] font-semibold max-lg:hidden"
         )}
       >
         Plans

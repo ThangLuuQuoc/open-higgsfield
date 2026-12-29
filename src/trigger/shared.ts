@@ -2,6 +2,10 @@ import {
   experimental_getVideoStatus as getVideoStatus,
   experimental_startVideo as startVideo,
 } from "ai"
+import { createWriteStream } from "node:fs"
+import { Readable } from "node:stream"
+import { pipeline } from "node:stream/promises"
+import type { ReadableStream } from "node:stream/web"
 import { AbortTaskRunError, metadata, wait } from "@trigger.dev/sdk"
 import { log } from "./log"
 import { and, eq, isNull } from "drizzle-orm"
@@ -11,6 +15,10 @@ import type { GenerationRow, StoredOutput } from "@/lib/db/schema"
 import type { GenerationSettings } from "@/lib/generation"
 import { deleteFiles, failGeneration } from "@/lib/generations"
 import { deleteObject, outputKey, putObject, signUrl } from "@/lib/storage"
+import {
+  generateVideoWithAutoVeo,
+  isAutoVeoEnabled,
+} from "@/src/trigger/autoveo"
 
 /** Every generation task is triggered with just the row to work on. */
 export type GenerationPayload = { generationId: string }
@@ -63,6 +71,17 @@ export async function readReference(key: string) {
     throw new AbortTaskRunError("A file this works from could not be read.")
   }
   return new Uint8Array(await response.arrayBuffer())
+}
+
+/** Saves one of our stored files on this machine; false when it is gone. */
+export async function saveReference(key: string, path: string) {
+  const response = await fetch(await referenceUrl(key))
+  if (!response.ok || !response.body) return false
+  await pipeline(
+    Readable.fromWeb(response.body as ReadableStream),
+    createWriteStream(path)
+  )
+  return true
 }
 
 /** Shared `onFailure`: record the error and give the credits back. */
@@ -170,13 +189,26 @@ async function readVideo(video: ProviderVideo): Promise<GeneratedFile> {
 }
 
 /**
- * Generates one video on AI Gateway: starts the job, then checks on it until
- * the provider reports a result. The run is suspended between checks.
+ * Generates one video on AI Gateway (or via the local AutoVeo / Google Flow
+ * ACP bridge when `VIDEO_PROVIDER=autoveo`): starts the job, then checks on it
+ * until the provider reports a result. The run is suspended between checks.
  */
 export async function generateVideo(
   request: Parameters<typeof startVideo>[0] & { model: string },
   timeoutMs = VIDEO_TIMEOUT_MS
 ): Promise<GeneratedFile> {
+  if (isAutoVeoEnabled()) {
+    if (request.model.startsWith("topaz/")) {
+      if (!process.env.AI_GATEWAY_API_KEY?.trim()) {
+        throw new AbortTaskRunError(
+          "Topaz video upscale requires AI_GATEWAY_API_KEY (AutoVeo Flow only generates videos from prompts)."
+        )
+      }
+    } else {
+      return generateVideoWithAutoVeo(request, timeoutMs)
+    }
+  }
+
   const { operation } = await startVideo(request)
   log.info("Video generation started", { operation })
 

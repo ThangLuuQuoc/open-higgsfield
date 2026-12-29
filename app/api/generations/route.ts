@@ -8,7 +8,9 @@ import {
   getVideoUpscaleModel,
   EDIT_MODEL,
   IMAGE_UPSCALE,
+  SOUND_MODELS,
 } from "@/lib/catalog"
+import { RETOUCH_TOOLS } from "@/lib/retouch"
 import { getAdFormat } from "@/lib/studios"
 import {
   InsufficientCreditsError,
@@ -64,6 +66,18 @@ function describe(settings: GenerationSettings) {
       return "Cinema Studio · Film"
     case "ad-ideas":
       return "Marketing Studio · Scripts"
+    case "image-retouch":
+    case "video-retouch": {
+      const tool = RETOUCH_TOOLS.find(({ id }) => id === settings.tool)!
+      const media = settings.kind === "image-retouch" ? "Image" : "Video"
+      return `${media} edit · ${tool.name}`
+    }
+    case "soundtrack":
+      return "Video edit · Add sound"
+    case "music":
+      return `Music · ${SOUND_MODELS.music.name}`
+    case "sound-effect":
+      return `Sound effect · ${SOUND_MODELS["sound-effect"].name}`
   }
 }
 
@@ -109,7 +123,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid settings." }, { status: 400 })
   }
 
-  const { settings: asked, filmId, shotId } = parsed
+  const { settings: asked, ...links } = parsed
   const credits = creditCost(asked)
   const db = getDb()
   const insufficient = (error: InsufficientCreditsError) =>
@@ -160,8 +174,7 @@ export async function POST(request: Request) {
           kind: settings.kind,
           settings,
           credits,
-          filmId,
-          shotId,
+          ...links,
         })
         .returning()
       await charge(tx, {

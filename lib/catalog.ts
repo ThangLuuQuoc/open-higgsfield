@@ -125,6 +125,21 @@ const VEO_3_1_FAST: VideoModel = {
   usdPerSecond: (_resolution, audio) => (audio ? 0.15 : 0.1),
 }
 
+const SEEDANCE_2_6_FLASH: VideoModel = {
+  id: "bytedance/seedance-2.6-flash",
+  name: "Seedance 2.6 Flash",
+  vendor: "ByteDance",
+  description: "Seedance at a third of the price, for drafts",
+  durations: [5, 10, 15, 30],
+  aspectRatios: ASPECT_RATIOS,
+  resolutions: ["480p", "720p", "1080p"],
+  frames: "start-and-end",
+  adaptiveRatio: true,
+  references: seedanceReferences(10),
+  fps: 24,
+  usdPerSecond: byResolution({ "480p": 0.041, "720p": 0.082, "1080p": 0.164 }),
+}
+
 export const VIDEO_MODELS: readonly VideoModel[] = [
   {
     id: "bytedance/seedance-2.6",
@@ -155,20 +170,7 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
     fps: 24,
     usdPerSecond: byResolution({ "720p": 0.157, "1080p": 0.235, "4k": 0.549 }),
   },
-  {
-    id: "bytedance/seedance-2.6-flash",
-    name: "Seedance 2.6 Flash",
-    vendor: "ByteDance",
-    description: "Seedance at a third of the price, for drafts",
-    durations: [5, 10, 15, 30],
-    aspectRatios: ASPECT_RATIOS,
-    resolutions: ["480p", "720p", "1080p"],
-    frames: "start-and-end",
-    adaptiveRatio: true,
-    references: seedanceReferences(10),
-    fps: 24,
-    usdPerSecond: byResolution({ "480p": 0.041, "720p": 0.082, "1080p": 0.164 }),
-  },
+  SEEDANCE_2_6_FLASH,
   SEEDANCE_2_5,
   VEO_3_1_FAST,
   {
@@ -205,6 +207,17 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
     usdPerSecond: byResolution({ "480p": 0.08, "720p": 0.14, "1080p": 0.25 }),
   },
 ]
+
+/**
+ * What a blank form opens with. While developing that is the cheapest there
+ * is: no model on AI Gateway goes below 480p, and one that does not go that
+ * low opens on its own smallest size.
+ */
+const developing = process.env.NODE_ENV === "development"
+export const DEFAULT_RESOLUTION: Resolution = developing ? "480p" : "720p"
+export const DEFAULT_VIDEO_MODEL = developing
+  ? SEEDANCE_2_6_FLASH.id
+  : VIDEO_MODELS[0].id
 
 export function getVideoModel(id: string) {
   return VIDEO_MODELS.find((model) => model.id === id)
@@ -244,6 +257,29 @@ export const EDIT_STEPS = [
 
 export const EDIT_CLIP_SECONDS = { min: 4, max: 30 } as const
 export const EDIT_MAX_REFERENCES = 4
+
+/**
+ * Making a clip out of another one. The clip is billed as input too, at a
+ * lower rate: about 1.2x a plain generation of the same length. One cent
+ * covers the direction step.
+ */
+export function editUsd(
+  model: VideoModel,
+  seconds: number,
+  resolution: Resolution
+) {
+  return seconds * model.usdPerSecond(resolution, true) * 1.2 + 0.01
+}
+
+/** The video models of the editing room: both take a clip and change it. */
+export const RETOUCH_VIDEO_MODELS: readonly VideoModel[] = [
+  SEEDANCE_2_5,
+  SEEDANCE_2_6_FLASH,
+]
+
+export function getRetouchVideoModel(id: string) {
+  return RETOUCH_VIDEO_MODELS.find((model) => model.id === id)
+}
 
 // -------------------------------------------------------------- studios
 
@@ -362,6 +398,41 @@ export const IMAGE_MODELS: readonly ImageModel[] = [
 
 export function getImageModel(id: string) {
   return IMAGE_MODELS.find((model) => model.id === id)
+}
+
+/** The image models of the editing room: they change what they are told to. */
+export const RETOUCH_IMAGE_MODELS = IMAGE_MODELS.filter(({ id }) =>
+  ["google/gemini-nano-banana-3", "bytedance/seedream-5.5"].includes(id)
+)
+
+export function getRetouchImageModel(id: string) {
+  return RETOUCH_IMAGE_MODELS.find((model) => model.id === id)
+}
+
+/**
+ * Fills the part of an image that a mask marks, or the room around it. It
+ * needs to be told what will be there, which the direction step works out:
+ * that is the extra cent.
+ */
+export const FILL_MODEL = {
+  id: "bfl/flux-pro-1.0-fill",
+  name: "FLUX.1 Fill",
+  usd: 0.05 + 0.01,
+} as const
+
+/** "16:9" as a number: how many times wider than high. */
+export function ratioOf(ratio: string) {
+  const [width, height] = ratio.split(":").map(Number)
+  return width / height
+}
+
+/** The shape on offer that is closest to a picture's own. */
+export function nearestRatio<Ratio extends string>(
+  ratios: readonly Ratio[],
+  shape: number
+) {
+  const off = (ratio: Ratio) => Math.abs(Math.log(ratioOf(ratio) / shape))
+  return ratios.reduce((best, ratio) => (off(ratio) < off(best) ? ratio : best))
 }
 
 /** How many reference images a member can attach for a model. */
@@ -484,6 +555,30 @@ export const SPEECH_MODELS: readonly SpeechModel[] = [
 export function getSpeechModel(id: string) {
   return SPEECH_MODELS.find((model) => model.id === id)
 }
+
+/**
+ * Music and sound effects, billed by the second that comes out. The lengths
+ * are ones ElevenLabs takes: 3 seconds to 10 minutes, and half a second to 30.
+ */
+export const SOUND_MODELS = {
+  music: {
+    id: "elevenlabs/music-v2.5",
+    name: "Eleven Music v2.5",
+    usdPerSecond: 0.0025,
+    durations: [15, 30, 60, 120, 180],
+    maxChars: 2000,
+  },
+  "sound-effect": {
+    id: "elevenlabs/sound-effects-v2",
+    name: "Eleven Sound Effects v2",
+    usdPerSecond: 0.002,
+    durations: [2, 5, 10, 20, 30],
+    maxChars: 450,
+  },
+} as const
+
+/** Laying sound under a video takes a machine for a minute, not a model. */
+export const SOUNDTRACK_USD = 0.01
 
 export type Voice = {
   /** ElevenLabs voice id. */

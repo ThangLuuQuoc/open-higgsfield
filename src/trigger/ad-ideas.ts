@@ -22,6 +22,7 @@ import {
   settleFailure,
   type GenerationPayload,
 } from "@/src/trigger/shared"
+import { isAutoVeoEnabled } from "@/src/trigger/autoveo"
 
 const IDEAS = jsonSchema<{ ideas: AdIdea[] }>({
   type: "object",
@@ -131,6 +132,35 @@ export const adIdeasTask = task({
 
     // Only the model needed them; the form still has the uploads.
     await deleteObjects(products)
+    if (
+      ideas.length === 0 &&
+      isAutoVeoEnabled() &&
+      !process.env.AI_GATEWAY_API_KEY?.trim()
+    ) {
+      const subject = product?.name || prompt.trim() || "this product"
+      const about = product?.about ? ` Highlight: ${product.about.slice(0, 160)}.` : ""
+      ideas = toIdeas(
+        [
+          {
+            title: "Creator first impression",
+            format: "ugc",
+            brief: `Handheld phone video of a creator holding ${subject} in natural window light, showing it up close to the camera and reacting genuinely.${about}`,
+          },
+          {
+            title: "Clean studio hero",
+            format: "product-shot",
+            brief: `Slow cinematic push-in on ${subject} set on a textured surface with soft rim lighting, crisp reflections and subtle motion around it.${about}`,
+          },
+          {
+            title: "Hands-on unboxing",
+            format: "unboxing",
+            brief: `Close-up top-down and angled shots of hands opening and revealing ${subject}, turning it smoothly to show its finish and key details.${about}`,
+          },
+        ],
+        called
+      )
+      log.info("Using local AutoVeo fallback ad ideas (no AI_GATEWAY_API_KEY set)")
+    }
     if (ideas.length === 0) {
       throw new AbortTaskRunError(
         "The scripts could not be written. Try again."
