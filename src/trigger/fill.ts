@@ -63,9 +63,17 @@ function softness({ width, height }: Picture) {
   return Math.max(1, Math.min(width, height) * 0.004)
 }
 
-/** Grows what is white in a mask by about twice the blur, whatever its shape. */
-function grow(mask: Buffer, by: number) {
-  return sharp(mask).greyscale().blur(by).threshold(8).png().toBuffer()
+/**
+ * Grows what is white in a mask by nearly twice the blur, whatever its shape.
+ * In two steps: in one, sharp takes the threshold first, and nothing grows.
+ */
+async function grow(mask: Buffer, by: number) {
+  const blurred = await sharp(mask)
+    .greyscale()
+    .blur({ sigma: by, minAmplitude: 0.01 })
+    .png()
+    .toBuffer()
+  return sharp(blurred).threshold(8).png().toBuffer()
 }
 
 /**
@@ -156,8 +164,8 @@ export async function fill(picture: Picture, mask: Buffer, text: string) {
   const soft = softness(picture)
   // The old edge of what was marked must not show through the soft one.
   const [reach, marked] = await Promise.all([
-    grow(mask, soft * 2),
-    grow(mask, soft),
+    grow(mask, soft * 3),
+    grow(mask, soft * 1.5),
   ])
 
   const scale = Math.min(1, Math.sqrt(FILL_PIXELS / (width * height)))

@@ -11,13 +11,18 @@ export const CREDIT_USD = 0.01
 /** Markup over provider cost. */
 export const MARGIN = 1.3
 
-/** Provider cost plus margin, in whole credits. Nothing is free. */
+/**
+ * Provider cost plus margin, in whole credits. Only what costs nothing at all
+ * is free.
+ */
 export function toCredits(usd: number) {
+  if (usd === 0) return 0
   return Math.max(1, Math.ceil((usd * MARGIN) / CREDIT_USD))
 }
 
-/** "1 credit", "1,250 credits". */
+/** "Free", "1 credit", "1,250 credits". */
 export function formatCredits(credits: number) {
+  if (credits === 0) return "Free"
   return `${credits.toLocaleString()} ${credits === 1 ? "credit" : "credits"}`
 }
 
@@ -44,6 +49,11 @@ export type VideoModel = {
   durations: readonly number[]
   aspectRatios: readonly AspectRatio[]
   resolutions: readonly Resolution[]
+  /**
+   * The size to ask for where it is not the one in `RESOLUTIONS`. A model that
+   * is asked for a size it does not know makes, and bills, another one.
+   */
+  sizes?: Partial<Record<Resolution, string>>
   /** Which frames the model can be pinned to. */
   frames: "start-and-end" | "start"
   /** Takes the output ratio from the start frame instead of a fixed one. */
@@ -81,6 +91,14 @@ function byResolution(prices: Partial<Record<Resolution, number>>) {
     return price
   }
 }
+
+/** How a request names a resolution to this model. */
+export function sizeFor(model: VideoModel, resolution: Resolution) {
+  return (model.sizes?.[resolution] ?? RESOLUTIONS[resolution]) as `${number}x${number}`
+}
+
+/** What Grok Imagine calls 480p, according to its guide. */
+const GROK_SIZES = { "480p": "854x480" } as const
 
 /** Limits: the model's `input_limits` on AI Gateway. Tags: its guide. */
 const seedanceReferences = (max: number) => ({
@@ -140,6 +158,54 @@ const SEEDANCE_2_6_FLASH: VideoModel = {
   usdPerSecond: byResolution({ "480p": 0.041, "720p": 0.082, "1080p": 0.164 }),
 }
 
+const GROK_LITE: VideoModel = {
+  id: "spacexai/grok-imagine-video-1.5-lite",
+  name: "Grok Imagine 1.5 Lite",
+  vendor: "SpaceXAI",
+  description: "The cheapest clips, from a prompt or image",
+  durations: [5, 10, 15],
+  aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
+  resolutions: ["480p", "720p", "1080p"],
+  sizes: GROK_SIZES,
+  frames: "start",
+  adaptiveRatio: false,
+  references: { max: 0, tag: plainTag },
+  fps: 24,
+  usdPerSecond: byResolution({ "480p": 0.02, "720p": 0.03, "1080p": 0.14 }),
+}
+
+const KLING_4: VideoModel = {
+  id: "klingai/kling-4.0",
+  name: "Kling 4.0",
+  vendor: "Kling AI",
+  description: "Natural people and motion, up to 4K, with audio",
+  durations: [5, 10, 15, 30],
+  aspectRatios: ASPECT_RATIOS,
+  resolutions: ["720p", "1080p", "4k"],
+  frames: "start-and-end",
+  adaptiveRatio: false,
+  noWebp: true,
+  references: { max: 10, tag: plainTag },
+  fps: 24,
+  usdPerSecond: byResolution({ "720p": 0.157, "1080p": 0.235, "4k": 0.549 }),
+}
+
+const WAN_3: VideoModel = {
+  id: "alibaba/wan-v3.0-video",
+  name: "Wan 3.0",
+  vendor: "Alibaba",
+  description: "A low-cost all-rounder at 30 frames a second",
+  durations: [5, 10, 15],
+  aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
+  resolutions: ["480p", "720p", "1080p"],
+  sizes: { "480p": "832x480" },
+  frames: "start-and-end",
+  adaptiveRatio: true,
+  references: { max: 10, tag: (position) => `Image ${position}` },
+  fps: 30,
+  usdPerSecond: byResolution({ "480p": 0.05, "720p": 0.1, "1080p": 0.2 }),
+}
+
 export const VIDEO_MODELS: readonly VideoModel[] = [
   {
     id: "bytedance/seedance-2.6",
@@ -155,38 +221,11 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
     fps: 24,
     usdPerSecond: byResolution({ "720p": 0.253, "1080p": 0.622, "4k": 1.011 }),
   },
-  {
-    id: "klingai/kling-4.0",
-    name: "Kling 4.0",
-    vendor: "Kling AI",
-    description: "Natural people and motion, up to 4K, with audio",
-    durations: [5, 10, 15, 30],
-    aspectRatios: ASPECT_RATIOS,
-    resolutions: ["720p", "1080p", "4k"],
-    frames: "start-and-end",
-    adaptiveRatio: false,
-    noWebp: true,
-    references: { max: 10, tag: plainTag },
-    fps: 24,
-    usdPerSecond: byResolution({ "720p": 0.157, "1080p": 0.235, "4k": 0.549 }),
-  },
+  KLING_4,
   SEEDANCE_2_6_FLASH,
   SEEDANCE_2_5,
   VEO_3_1_FAST,
-  {
-    id: "alibaba/wan-v3.0-video",
-    name: "Wan 3.0",
-    vendor: "Alibaba",
-    description: "A low-cost all-rounder at 30 frames a second",
-    durations: [5, 10, 15],
-    aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
-    resolutions: ["480p", "720p", "1080p"],
-    frames: "start-and-end",
-    adaptiveRatio: true,
-    references: { max: 10, tag: (position) => `Image ${position}` },
-    fps: 30,
-    usdPerSecond: byResolution({ "480p": 0.05, "720p": 0.1, "1080p": 0.2 }),
-  },
+  WAN_3,
   {
     id: "spacexai/grok-imagine-video-1.5",
     name: "Grok Imagine 1.5",
@@ -195,6 +234,7 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
     durations: [5, 10, 15],
     aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
     resolutions: ["480p", "720p", "1080p"],
+    sizes: GROK_SIZES,
     frames: "start",
     adaptiveRatio: false,
     references: {
@@ -206,6 +246,7 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
     fps: 24,
     usdPerSecond: byResolution({ "480p": 0.08, "720p": 0.14, "1080p": 0.25 }),
   },
+  GROK_LITE,
 ]
 
 /**
@@ -216,7 +257,7 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
 const developing = process.env.NODE_ENV === "development"
 export const DEFAULT_RESOLUTION: Resolution = developing ? "480p" : "720p"
 export const DEFAULT_VIDEO_MODEL = developing
-  ? SEEDANCE_2_6_FLASH.id
+  ? GROK_LITE.id
   : VIDEO_MODELS[0].id
 
 export function getVideoModel(id: string) {
@@ -225,10 +266,18 @@ export function getVideoModel(id: string) {
 
 // ----------------------------------------------------------- video edit
 
+/**
+ * What the studios and Edit Video run on: long clips, both frames, native
+ * audio, clips and images as references. The cheap edition of the same model
+ * does all of that too, so it stands in while developing.
+ */
+const STUDIO_MODEL = developing ? SEEDANCE_2_6_FLASH : SEEDANCE_2_5
+
 /** The model behind Edit Video: it takes a clip and images as references. */
-export const EDIT_MODEL = SEEDANCE_2_5
+export const EDIT_MODEL = STUDIO_MODEL
 /** The model that turns the user's intent into a shot-by-shot direction. */
-export const DIRECTOR_MODEL = "google/gemini-3.8-flash"
+export const DIRECTOR_MODEL =
+  process.env.DIRECTOR_MODEL || "google/gemini-3.8-flash"
 
 export const EDIT_MODES = [
   {
@@ -272,25 +321,37 @@ export function editUsd(
 }
 
 /** The video models of the editing room: both take a clip and change it. */
-export const RETOUCH_VIDEO_MODELS: readonly VideoModel[] = [
-  SEEDANCE_2_5,
-  SEEDANCE_2_6_FLASH,
-]
+export const RETOUCH_VIDEO_MODELS: readonly VideoModel[] = developing
+  ? [SEEDANCE_2_6_FLASH, SEEDANCE_2_5]
+  : [SEEDANCE_2_5, SEEDANCE_2_6_FLASH]
 
-export function getRetouchVideoModel(id: string) {
+export function getRetouchVideoModel(id: unknown) {
   return RETOUCH_VIDEO_MODELS.find((model) => model.id === id)
 }
 
 // -------------------------------------------------------------- studios
 
-/** Seedance behind Cinema Studio: long clips, both frames, native audio. */
-export const CINEMA_MODEL = SEEDANCE_2_5
-/** Marketing Studio needs a model that takes product images as references. */
-export const MARKETING_MODEL = SEEDANCE_2_5
+/** Seedance behind the films of Cinema Studio, which mix no models. */
+export const CINEMA_MODEL = STUDIO_MODEL
+/**
+ * What a shot or an ad can be made with: models that take pictures of people
+ * and products as references. Seedance turns down people who look real, so
+ * there have to be others.
+ */
+export const STUDIO_MODELS: readonly VideoModel[] = developing
+  ? [STUDIO_MODEL, WAN_3, KLING_4]
+  : [STUDIO_MODEL, KLING_4, WAN_3]
+
+/** The model of a shot or an ad; those from before there was a choice have none. */
+export function getStudioModel(id: string | undefined) {
+  return (id && getVideoModel(id)) || STUDIO_MODEL
+}
 /** Ads are short: the lengths Marketing Studio offers. */
 export const MARKETING_DURATIONS = [5, 10, 15] as const
 /** The models that speak: they generate a voice with the picture. */
-export const LIPSYNC_MODELS: readonly VideoModel[] = [VEO_3_1_FAST, SEEDANCE_2_5]
+export const LIPSYNC_MODELS: readonly VideoModel[] = developing
+  ? [GROK_LITE, VEO_3_1_FAST, SEEDANCE_2_5]
+  : [VEO_3_1_FAST, SEEDANCE_2_5, GROK_LITE]
 /** A talking clip is one line, so the long durations are left out. */
 export const LIPSYNC_MAX_SECONDS = 15
 
@@ -344,6 +405,15 @@ export type ImageModel = {
   sizes?: Record<ImageAspectRatio, `${number}x${number}`>
 }
 
+/** Seedream's 2K. It ignores a ratio, and takes no fewer pixels than this. */
+const SEEDREAM_SIZES = {
+  "1:1": "2048x2048",
+  "3:4": "1728x2304",
+  "4:3": "2304x1728",
+  "9:16": "1440x2560",
+  "16:9": "2560x1440",
+} as const
+
 export const IMAGE_MODELS: readonly ImageModel[] = [
   {
     id: "google/gemini-nano-banana-3",
@@ -363,6 +433,7 @@ export const IMAGE_MODELS: readonly ImageModel[] = [
     description: "Precise edits, the same subject every time",
     maxReferences: IMAGE_MAX_INPUTS,
     usdPerImage: 0.035,
+    sizes: SEEDREAM_SIZES,
   },
   {
     id: "bytedance/seedream-4.5",
@@ -371,6 +442,7 @@ export const IMAGE_MODELS: readonly ImageModel[] = [
     description: "Precise, and good with references",
     maxReferences: IMAGE_MAX_INPUTS,
     usdPerImage: 0.04,
+    sizes: SEEDREAM_SIZES,
   },
   {
     id: "bfl/flux-kontext-pro",
@@ -411,7 +483,11 @@ export function getImageModel(id: string) {
 
 /** The image models of the editing room: they change what they are told to. */
 export const RETOUCH_IMAGE_MODELS = IMAGE_MODELS.filter(({ id }) =>
-  ["google/gemini-nano-banana-3", "bytedance/seedream-5.5"].includes(id)
+  [
+    "google/gemini-nano-banana-3",
+    "bytedance/seedream-5.5",
+    "bytedance/seedream-4.5",
+  ].includes(id)
 )
 
 export function getRetouchImageModel(id: string) {
@@ -475,15 +551,27 @@ export const IMAGE_UPSCALE = {
 
 export type UpscaleResolution = "1080p" | "4k"
 
+export type FrameSize = { width: number; height: number }
+
 export type VideoUpscaleModel = {
   id: string
   name: string
   description: string
   usd: (clip: {
     frames: number
-    from: Resolution
+    from: FrameSize
     to: UpscaleResolution
   }) => number
+}
+
+/**
+ * What a clip of this resolution measures when nobody has looked: 4:3, the
+ * smallest that is common. A smaller clip can cost more to make as large, so
+ * this errs on the side that does not lose money.
+ */
+export function assumedSize(resolution: Resolution): FrameSize {
+  const height = Number(RESOLUTIONS[resolution].split("x")[1])
+  return { width: (height * 4) / 3, height }
 }
 
 export const VIDEO_UPSCALE_MODELS: readonly VideoUpscaleModel[] = [
@@ -492,11 +580,13 @@ export const VIDEO_UPSCALE_MODELS: readonly VideoUpscaleModel[] = [
     name: "Topaz Proteus",
     description: "Sharper and cleaner, true to the original",
     // Billed on the size after scaling by a whole step of 1, 2 or 4, at one
-    // credit for about 515 megapixels of frames.
+    // credit for about 515 megapixels of frames. The steps are Topaz's own:
+    // https://developer.topazlabs.com/getting-started/model-pricing/video-models
     usd: ({ frames, from, to }) => {
-      const scale = Math.sqrt(pixels(to) / pixels(from))
+      const area = from.width * from.height
+      const scale = Math.sqrt(pixels(to) / area)
       const step = scale <= 1.2 ? 1 : scale <= 2.4 ? 2 : 4
-      const billed = Math.max(pixels(from) * step * step, pixels(to))
+      const billed = Math.max(area * step * step, pixels(to))
       return Math.ceil((frames * billed) / 515e6) * TOPAZ_CREDIT_USD
     },
   },
@@ -528,6 +618,33 @@ export function upscaledSize(
   )
   const even = (side: number) => Math.round((side * scale) / 2) * 2
   return { width: even(source.width), height: even(source.height) }
+}
+
+/** What a clip can be set in; no model is involved. */
+export const REFRAME_RESOLUTIONS: readonly Resolution[] = [
+  "480p",
+  "720p",
+  "1080p",
+]
+
+/** The size of a frame in this shape, with the pixels the resolution has. */
+export function frameOf(ratio: AspectRatio, resolution: Resolution) {
+  const height = Math.sqrt(pixels(resolution) / ratioOf(ratio))
+  const even = (side: number) => Math.round(side / 2) * 2
+  return { width: even(height * ratioOf(ratio)), height: even(height) }
+}
+
+/** The smallest resolution whose frame takes a clip without shrinking it. */
+export function resolutionAround(
+  clip: { width: number; height: number },
+  ratio: AspectRatio
+) {
+  return (
+    REFRAME_RESOLUTIONS.find((resolution) => {
+      const frame = frameOf(ratio, resolution)
+      return frame.width >= clip.width && frame.height >= clip.height
+    }) ?? "1080p"
+  )
 }
 
 /** The sizes a clip of this resolution can still grow to. */

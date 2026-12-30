@@ -8,7 +8,7 @@ import {
   generateVideo,
   loadGeneration,
   readReference,
-  referenceUrl,
+  referenceFile,
   reportStep,
   settleFailure,
   type GenerationPayload,
@@ -47,7 +47,7 @@ export const upscaleVideoTask = task({
         model: settings.model,
         prompt: "",
         inputReferences: [
-          { data: await referenceUrl(settings.source), mediaType: "video/mp4" },
+          { data: await referenceFile(settings.source), mediaType: "video/mp4" },
         ],
         resolution: `${size.width}x${size.height}`,
         providerOptions: {

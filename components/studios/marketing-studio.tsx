@@ -24,7 +24,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   DEFAULT_RESOLUTION,
   MARKETING_DURATIONS,
-  MARKETING_MODEL,
+  STUDIO_MODELS,
+  getStudioModel,
   type AspectRatio,
   type Resolution,
 } from "@/lib/catalog"
@@ -78,15 +79,23 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
   /** How many product photos, or links to a product, are on their way. */
   const [uploading, setUploading] = useState(0)
   const [brief, setBrief] = useState(draft.prompt ?? "")
+  const [modelId, setModelId] = useState(
+    keep(
+      STUDIO_MODELS.map((candidate) => candidate.id),
+      draft.model
+    )
+  )
   const [duration, setDuration] = useState(
     keep<number>(MARKETING_DURATIONS, draft.duration)
   )
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>(
     draft.aspectRatio ?? "9:16"
   )
-  const [resolution, setResolution] = useState<Resolution>(
+  const [pickedResolution, setResolution] = useState<Resolution>(
     draft.resolution ?? DEFAULT_RESOLUTION
   )
+  const model = getStudioModel(modelId)
+  const resolution = keep(model.resolutions, pickedResolution)
 
   const [ideasId, setIdeasId] = useState<string>()
   const ideas = useJobs("ad-ideas").find((job) => job.id === ideasId)
@@ -143,6 +152,7 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
     kind: "marketing",
     prompt: brief.trim(),
     format,
+    model: model.id,
     product: facts,
     products: keys,
     duration,
@@ -213,6 +223,24 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
               className={pillSelectClass}
             />
             <OptionSelect
+              label="Model"
+              value={model.id}
+              onValueChange={setModelId}
+              options={STUDIO_MODELS.map((candidate) => ({
+                value: candidate.id,
+                label: candidate.name,
+                description: candidate.description,
+                price: {
+                  credits: creditCost({
+                    ...settings,
+                    model: candidate.id,
+                    resolution: keep(candidate.resolutions, resolution),
+                  }),
+                },
+              }))}
+              className={pillSelectClass}
+            />
+            <OptionSelect
               label="Aspect ratio"
               value={aspectRatio}
               onValueChange={setAspectRatio}
@@ -226,7 +254,7 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
               label="Resolution"
               value={resolution}
               onValueChange={setResolution}
-              options={MARKETING_MODEL.resolutions.map((value) => ({
+              options={model.resolutions.map((value) => ({
                 value,
                 label: value,
               }))}

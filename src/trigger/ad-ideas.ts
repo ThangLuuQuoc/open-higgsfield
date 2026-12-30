@@ -17,7 +17,7 @@ import { AD_IDEAS, MARKETING_FORMATS, getAdFormat } from "@/lib/studios"
 import {
   completeGeneration,
   loadGeneration,
-  referenceImages,
+  readReference,
   reportStep,
   settleFailure,
   type GenerationPayload,
@@ -97,7 +97,7 @@ export const adIdeasTask = task({
     const { called } = prompt.includes("@")
       ? readMentions(prompt, await listElements(row.orgId))
       : { called: [] }
-    const photos = await referenceImages(products)
+    const photos = await Promise.all(products.map(readReference))
     const facts = [
       product && quoteProduct(product),
       prompt && `What the advertiser wants: ${prompt}`,
@@ -116,10 +116,7 @@ export const adIdeasTask = task({
               role: "user",
               content: [
                 { type: "text", text: facts.filter(Boolean).join("\n\n") },
-                ...photos.map(({ data }) => ({
-                  type: "image" as const,
-                  image: new URL(data),
-                })),
+                ...photos.map((image) => ({ type: "image" as const, image })),
               ],
             },
           ],

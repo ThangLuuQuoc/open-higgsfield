@@ -26,7 +26,7 @@ export const RETOUCH_TOOLS = [
   {
     id: "reframe",
     name: "Reframe",
-    description: "Another shape, with the scene carried on past its edges.",
+    description: "Another shape, with nothing cut off.",
   },
 ] as const
 

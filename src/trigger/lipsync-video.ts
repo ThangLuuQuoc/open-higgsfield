@@ -1,13 +1,13 @@
 import { AbortTaskRunError, task } from "@trigger.dev/sdk"
 
-import { RESOLUTIONS, getLipsyncModel } from "@/lib/catalog"
+import { getLipsyncModel, sizeFor } from "@/lib/catalog"
 import type { LipsyncSettings } from "@/lib/generation"
 import { LIPSYNC_DELIVERIES, LIPSYNC_VOICES, findChoice } from "@/lib/studios"
 import {
   completeGeneration,
   generateVideo,
   loadGeneration,
-  referenceUrl,
+  referenceFile,
   reportStep,
   settleFailure,
   type GenerationPayload,
@@ -45,12 +45,12 @@ export const lipsyncVideoTask = task({
     const model = getLipsyncModel(settings.model)!
 
     reportStep("Generating the performance")
-    const portrait = await referenceUrl(settings.portrait)
+    const portrait = await referenceFile(settings.portrait)
     const video = await generateVideo({
       model: model.id,
       prompt: { image: portrait, text: direction(settings) },
       duration: settings.duration,
-      resolution: RESOLUTIONS[settings.resolution],
+      resolution: sizeFor(model, settings.resolution),
       generateAudio: true,
       // Models that can take the shape of the portrait must.
       aspectRatio: model.adaptiveRatio ? "adaptive" : settings.aspectRatio,

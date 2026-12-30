@@ -1,12 +1,12 @@
 # Kế hoạch: tiến gần hơn tới Higgsfield
 
-Cập nhật 2026-12-29. File này để mở dự án ở máy khác là làm tiếp được: lộ trình, phần đã xong, phần còn dở và cách chạy. Quy ước viết mã nằm trong [AGENTS.md](../AGENTS.md), cách cài đặt nằm trong [README.md](../README.md).
+Cập nhật 2026-12-30. File này để mở dự án ở máy khác là làm tiếp được: lộ trình, phần đã xong, phần còn dở và cách chạy. Quy ước viết mã nằm trong [AGENTS.md](../AGENTS.md), cách cài đặt nằm trong [README.md](../README.md).
 
 ## Lộ trình
 
 | Giai đoạn | Nội dung | Trạng thái |
 | --- | --- | --- |
-| 0. Chạy thật | Tạo thử mọi loại bằng khoá thật, sửa lỗi gặp phải | Chưa làm, chờ khoá |
+| 0. Chạy thật | Tạo thử mọi loại bằng khoá thật, sửa lỗi gặp phải | Đã xong ở mức rẻ nhất; còn các model đắt và kho tệp trên Internet |
 | 1. Thư viện và dùng lại | Tìm kiếm, yêu thích, thư mục; dùng lại kết quả; model mới; nâng nét | Đã xong |
 | 2. Nhân vật, bối cảnh, sản phẩm | Lưu một lần, gọi bằng `@` | Đã xong |
 | 3. Cinema nhiều cảnh | Chia kịch bản thành cảnh, quay từng cảnh, ghép thành phim | Đã xong |
@@ -22,18 +22,19 @@ Không làm: nhân bản giọng nói và huấn luyện khuôn mặt, vì AI Ga
 
 ## Chưa kiểm chứng
 
-Giai đoạn 1 đến 5 mới được thử với model giả và bản thay thế cho Trigger.dev, bằng các script tạm không nằm trong repo. **Chưa model nào chạy thật.** Repo chưa có bộ kiểm thử tự động.
+Ngày 30/12/2026 đã chạy thật phần lớn các luồng với model rẻ nhất ở 480p (Grok Imagine 1.5 Lite, Seedance 2.6 Flash). Wan 3.0 đã chạy qua Marketing Studio và Cinema Studio với ảnh người, clip 5 giây mất khoảng 7 phút. Seedance 2.5, Seedance 2.6, Kling và Veo chưa chạy. Repo chưa có bộ kiểm thử tự động.
 
-Khi chạy thật lần đầu (giai đoạn 0), xem kỹ các điểm sau:
+Các điểm cần nhớ hoặc còn phải xem:
 
-- **Seedance** có thể từ chối ảnh người thật.
+- **Seedance** từ chối ảnh có người trông như thật. Grok Imagine và Wan 3.0 nhận, nên Cinema và Marketing cho chọn Seedance, Kling hoặc Wan. Kling chưa thử với ảnh người. Phim nhiều cảnh vẫn chỉ dùng Seedance.
+- **Cỡ hình gửi cho model:** mỗi model gọi 480p một kiểu (`sizes` trong `lib/catalog.ts`). Gửi sai thì Wan làm ở 1080p và tính tiền gấp bốn. Khi thêm model, đối chiếu cỡ video nhận được và số tiền của lần chạy đầu. Chưa có tài liệu cho Kling 4.0.
 - **Veo 3.1 Fast** đang bị giữ ở 8 giây khi có ảnh tham chiếu. Google chỉ ghi điều này cho bản thường.
-- **Topaz**: giá credit dựa trên ước tính 0,08 USD cho mỗi credit Topaz. Đối chiếu với hoá đơn đầu tiên.
+- **Topaz**: giá credit dựa trên ước tính 0,08 USD cho mỗi credit Topaz. Nâng nét ảnh đúng 0,08 USD. Nâng nét video tính theo kích thước thật của clip, khớp với bảng giá của Topaz và một hoá đơn thật (0,16 USD). Clip cũ chưa lưu kích thước được tính như khung 4:3, có thể cao hơn thực tế.
 - **Chia kịch bản và gợi ý kịch bản quảng cáo**: xem model đạo diễn viết tiếng Việt có tốt không.
 - **Ghép phim và lồng âm thanh** mới chạy với FFmpeg trên máy cá nhân, chưa chạy trên máy của Trigger.dev. Giá ghép cũng là ước tính.
 - **Sửa theo vùng và đổi khung ảnh** (FLUX.1 Fill): tài liệu không nói rõ giới hạn kích thước. Đang gửi ảnh khoảng 2 megapixel, cạnh chia hết cho 16. Xem đường nối giữa phần mới và phần cũ, nhất là khi đổi từ ảnh dọc sang ảnh ngang. Ảnh PNG nền trong suốt sẽ thành nền trắng.
 - **Đổi người, đổi bối cảnh, chỉnh sáng trên ảnh**: model vẽ lại cả tấm, nên chi tiết nhỏ có thể khác đi và kích thước là của model.
-- **Sửa video** (Seedance 2.5 và 2.6 Flash): giá khi có video đầu vào là ước tính, bằng 1,2 lần giá tạo mới. Đối chiếu với hoá đơn. Bản Flash có ghi hỗ trợ sửa video nhưng tài liệu hướng dẫn chỉ nói về bản 2.5.
+- **Sửa video** (Seedance 2.5 và 2.6 Flash): bản Flash chạy được, clip 4 giây ở 480p hết khoảng 0,20 USD, đúng mức app tính. Model chỉ nhận clip qua link trên Internet, chỉ nhận `duration: -1` và luôn giữ khung của clip gốc.
 - **Nhạc và hiệu ứng** (ElevenLabs): chưa rõ mô tả được dài bao nhiêu, đang chặn ở 2.000 và 450 ký tự.
 - **Đọc link sản phẩm**: đã đọc được trang thật của vài cửa hàng. Shopee không đọc được vì trang chỉ hiện nội dung trong trình duyệt; khi đó phải tự thêm ảnh và mô tả.
 
@@ -41,6 +42,7 @@ Khi chạy thật lần đầu (giai đoạn 0), xem kỹ các điểm sau:
 
 - **Phim:** khung hình đầu cho từng cảnh, nối tiếp từ khung cuối của cảnh trước, ảnh xem trước cho từng cảnh, hiệu ứng chuyển cảnh, chèn clip từ ngoài phim.
 - **Marketing:** người mẫu ảo có sẵn (hiện dùng nhân vật gọi bằng `@`), làm lại theo một quảng cáo mẫu, đọc trang chỉ hiện nội dung bằng JavaScript.
+- **Đổi khung video:** ghép nền mờ bằng FFmpeg, miễn phí. Đã thử nhờ Seedance vẽ tiếp phần ngoài khung ba lần, không lần nào kín khung.
 - **Phòng chỉnh sửa:** tô vùng trên video (chưa thấy model nào trên Gateway nhận), tẩy bớt nét cọ (hiện có hoàn tác và xoá hết), so sánh hai phiên bản cạnh nhau.
 - **Âm thanh:** tải tệp nhạc của mình lên, tự hạ nhạc khi có giọng nói, cắt đoạn nhạc, tách riêng nhạc và lời của video.
 
@@ -65,6 +67,6 @@ Khi chạy thật lần đầu (giai đoạn 0), xem kỹ các điểm sau:
    AUTOVEO_MODEL=Veo 3.1 - Lite
    AUTOVEO_AGENT_TOKEN=<token trong .data/agent-token.txt của AutoVeo>
    ```
-   Chạy `npm run dev:server` trong thư mục AutoVeo (không nằm trong repo này), dán cùng token đó vào tab Setting của Extension trên Chrome/Edge và mở 1 tab `https://labs.google/fx/tools/flow` đã đăng nhập.
+   Chạy `npm run dev:server` trong thư mục AutoVeo (không nằm trong repo này), dán cùng token đó vào tab Setting của Extension trên Chrome/Edge và mở 1 tab `https://flow.google.com/` đã đăng nhập.
 
 Trước khi đẩy mã, chạy `npx tsc --noEmit`, `npx eslint app components lib src` và `npm run build`.

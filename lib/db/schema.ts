@@ -17,7 +17,12 @@ import type { ElementType } from "@/lib/mentions"
 import type { PlanId } from "@/lib/plans"
 
 /** One stored result of a generation: where it lives in the bucket. */
-export type StoredOutput = { key: string; contentType: string }
+export type StoredOutput = {
+  key: string
+  contentType: string
+  /** What a clip measures; clips from before this was kept have none. */
+  size?: { width: number; height: number }
+}
 
 /** A folder of the organization's library. Every member sees the same ones. */
 export const folders = pgTable(

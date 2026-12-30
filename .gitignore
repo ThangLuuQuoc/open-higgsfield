@@ -42,3 +42,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# internal product roadmap (keep out of public repo)
+/docs/IMPROVEMENT-PLAN.md

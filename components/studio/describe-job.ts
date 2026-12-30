@@ -94,6 +94,14 @@ export function describeJob(job: Job) {
         ...(settings.kind === "marketing" && settings.product
           ? [{ label: "Product", value: settings.product.name }]
           : []),
+        ...("model" in settings && settings.model
+          ? [
+              {
+                label: "Model",
+                value: getVideoModel(settings.model)?.name ?? settings.model,
+              },
+            ]
+          : []),
         { label: "Duration", value: `${settings.duration}s` },
         { label: "Resolution", value: settings.resolution },
         ...elements,
@@ -149,7 +157,9 @@ export function describeJob(job: Job) {
     const size = settings.kind === "image-retouch" ? settings.size : undefined
     const model = image
       ? (getImageModel(settings.model) ?? FILL_MODEL)
-      : getVideoModel(settings.model)
+      : settings.model
+        ? getVideoModel(settings.model)
+        : undefined
     const light = findChoice(LIGHTS, settings.light)
     return {
       title: RETOUCH_TOOLS.find(({ id }) => id === settings.tool)!.name,
@@ -158,7 +168,9 @@ export function describeJob(job: Job) {
         ? `${size.width}:${size.height}`
         : (aspectRatio ?? (image ? "1:1" : "16:9")),
       details: [
-        { label: "Model", value: model?.name ?? settings.model },
+        ...(settings.model
+          ? [{ label: "Model", value: model?.name ?? settings.model }]
+          : []),
         ...(light ? [{ label: "Light", value: light.name }] : []),
         ...(aspectRatio ? [{ label: "Aspect ratio", value: aspectRatio }] : []),
         ...(size

@@ -102,6 +102,34 @@ function fit(clip: Size, { width, height }: Size) {
 }
 
 /**
+ * Sets a clip whole in a frame of another shape. Around it is the clip again,
+ * larger and out of focus.
+ */
+export async function setInFrame(
+  clip: Clip,
+  { width, height }: Size,
+  folder: string
+) {
+  const framed = join(folder, "framed.mp4")
+  await run(FFMPEG, [
+    ...["-v", "error", "-y", "-i", clip.path],
+    "-filter_complex",
+    [
+      "[0:v:0]split[front][back]",
+      // Blurred while it is small, which looks the same and takes far less.
+      `[back]scale=${width / 2}:${height / 2}:force_original_aspect_ratio=increase,crop=${width / 2}:${height / 2},scale=iw/4:ih/4,gblur=sigma=${Math.min(width, height) / 160},scale=${width}:${height}:flags=bicubic[around]`,
+      `[front]scale=${width}:${height}:force_original_aspect_ratio=decrease[whole]`,
+      "[around][whole]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[picture]",
+    ].join(";"),
+    ...["-map", "[picture]", "-map", "0:a:0?"],
+    ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"],
+    ...["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"],
+    framed,
+  ])
+  return framed
+}
+
+/**
  * Rewrites one shot so that every shot has the same size, frame rate and
  * sound, and its sound is exactly as long as its picture. The sound stays
  * uncompressed until the end: compressed pieces click where they meet.

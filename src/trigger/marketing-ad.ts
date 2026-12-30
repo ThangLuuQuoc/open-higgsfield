@@ -2,7 +2,7 @@ import { generateText } from "ai"
 import { AbortTaskRunError, task } from "@trigger.dev/sdk"
 import { log } from "./log"
 
-import { DIRECTOR_MODEL, MARKETING_MODEL, RESOLUTIONS } from "@/lib/catalog"
+import { DIRECTOR_MODEL, getStudioModel, sizeFor } from "@/lib/catalog"
 import type { MarketingSettings } from "@/lib/generation"
 import { imagesOf, introduce, spellOut } from "@/lib/mentions"
 import { quoteProduct } from "@/lib/product"
@@ -14,13 +14,15 @@ import {
   referenceImages,
   reportStep,
   settleFailure,
+  toSee,
   type GenerationPayload,
 } from "@/src/trigger/shared"
 
 /** Who and what the brief calls, among the images; empty when it calls none. */
-function introduceCalled({ elements = [], products }: MarketingSettings) {
+function introduceCalled({ elements = [], products, model }: MarketingSettings) {
+  const { tag } = getStudioModel(model).references
   return elements.length > 0
-    ? introduce(elements, MARKETING_MODEL.references.tag, products.length)
+    ? introduce(elements, tag, products.length)
     : ""
 }
 
@@ -38,7 +40,7 @@ function fallbackDirection(settings: MarketingSettings, format: AdFormat) {
 async function writeAd(
   settings: MarketingSettings,
   format: AdFormat,
-  imageUrls: string[]
+  images: (string | Uint8Array)[]
 ) {
   const brief = settings.prompt
     ? `Brief: ${spellOut(settings.prompt, settings.elements)}`
@@ -62,9 +64,9 @@ async function writeAd(
                 .filter(Boolean)
                 .join("\n\n"),
             },
-            ...imageUrls.map((url) => ({
+            ...images.map((image) => ({
               type: "image" as const,
-              image: new URL(url),
+              image: toSee(image),
             })),
           ],
         },
@@ -111,12 +113,12 @@ export const marketingAdTask = task({
 
     reportStep(MARKETING_STEPS[1])
     const video = await generateVideo({
-      model: MARKETING_MODEL.id,
+      model: getStudioModel(settings.model).id,
       prompt: direction,
       inputReferences: references,
       duration: settings.duration,
       aspectRatio: settings.aspectRatio,
-      resolution: RESOLUTIONS[settings.resolution],
+      resolution: sizeFor(getStudioModel(settings.model), settings.resolution),
       generateAudio: true,
     })
 

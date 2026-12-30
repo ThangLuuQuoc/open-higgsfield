@@ -2,7 +2,7 @@ import { generateText } from "ai"
 import { AbortTaskRunError, task } from "@trigger.dev/sdk"
 import { log } from "./log"
 
-import { CINEMA_MODEL, DIRECTOR_MODEL, RESOLUTIONS } from "@/lib/catalog"
+import { DIRECTOR_MODEL, getStudioModel, sizeFor } from "@/lib/catalog"
 import type { CinemaSettings } from "@/lib/generation"
 import { imagesOf, introduce, keepNames, spellOut } from "@/lib/mentions"
 import {
@@ -21,7 +21,7 @@ import {
   generateVideo,
   loadGeneration,
   referenceImages,
-  referenceUrl,
+  referenceFile,
   reportStep,
   settleFailure,
   type GenerationPayload,
@@ -79,30 +79,38 @@ export const cinemaShotTask = task({
       throw new AbortTaskRunError("Not a cinema shot.")
     }
 
+    const model = getStudioModel(settings.model)
+
     reportStep(CINEMA_STEPS[0])
     const called = settings.elements ?? []
     const shot = await writeShot(settings, rig(settings))
     const text =
       called.length > 0
-        ? `${shot}\n\n${introduce(called, CINEMA_MODEL.references.tag)}`
+        ? `${shot}\n\n${introduce(called, model.references.tag)}`
         : shot
     log.info("Shot written", { text })
 
     reportStep(CINEMA_STEPS[1])
     const startFrame = settings.startFrame
-      ? await referenceUrl(settings.startFrame)
+      ? await referenceFile(settings.startFrame)
       : undefined
     const references = await referenceImages(imagesOf(called))
 
     const video = await generateVideo({
-      model: CINEMA_MODEL.id,
+      model: model.id,
       duration: settings.duration,
-      resolution: RESOLUTIONS[settings.resolution],
+      resolution: sizeFor(model, settings.resolution),
       generateAudio: settings.audio,
-      // With a start frame the shot takes its shape from it.
-      aspectRatio: startFrame ? "adaptive" : settings.aspectRatio,
-      prompt: startFrame ? { image: startFrame, text } : text,
-      ...(references.length > 0 && { inputReferences: references }),
+      // With a start frame, models that can take the ratio from it must.
+      aspectRatio:
+        startFrame && model.adaptiveRatio ? "adaptive" : settings.aspectRatio,
+      // Never both: the form and the server refuse a start frame with an @.
+      ...(startFrame
+        ? { prompt: { image: startFrame, text } }
+        : {
+            prompt: text,
+            ...(references.length > 0 && { inputReferences: references }),
+          }),
     })
 
     reportStep(CINEMA_STEPS[2])

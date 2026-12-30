@@ -3,19 +3,26 @@ import { join } from "node:path"
 import { AbortTaskRunError, task } from "@trigger.dev/sdk"
 import { log } from "./log"
 
-import { RESOLUTIONS, getRetouchVideoModel } from "@/lib/catalog"
-import { editDuration, type VideoRetouchSettings } from "@/lib/generation"
+import { frameOf, getRetouchVideoModel, sizeFor } from "@/lib/catalog"
+import type { VideoRetouchSettings } from "@/lib/generation"
 import { imagesOf, introduce, spellOut } from "@/lib/mentions"
-import { LIGHTS } from "@/lib/retouch"
+import { LIGHTS, type RetouchTool } from "@/lib/retouch"
 import { findChoice } from "@/lib/studios"
 import { directEdit } from "@/src/trigger/direct-edit"
-import { inFolder, mixSound, readClip, readSound } from "@/src/trigger/ffmpeg"
 import {
+  inFolder,
+  mixSound,
+  readClip,
+  readSound,
+  setInFrame,
+} from "@/src/trigger/ffmpeg"
+import {
+  AS_LONG_AS_THE_CLIP,
   completeGeneration,
   generateVideo,
   loadGeneration,
   referenceImages,
-  referenceUrl,
+  referenceFile,
   reportStep,
   saveReference,
   settleFailure,
@@ -28,8 +35,7 @@ function describeEdit({
   tool,
   references,
   light,
-  aspectRatio,
-}: VideoRetouchSettings) {
+}: VideoRetouchSettings & { tool: Exclude<RetouchTool, "area" | "reframe"> }) {
   const from =
     references.length > 0
       ? "shown in the reference images"
@@ -42,9 +48,31 @@ function describeEdit({
       return `Keep who and what is in front in the reference clip exactly as it is, with the same faces, clothes, movement, timing and camera, and replace the background with the one ${from}. The light on them follows the new background, and it moves with the camera.`
     case "relight":
       return `Keep the reference clip as it is, with the same people, objects, place, movement, timing and camera, and change only the light, to ${findChoice(LIGHTS, light)?.direction}. Shadows, reflections and skin follow the new light through the whole clip.`
-    case "reframe":
-      return `Show the reference clip again in a ${aspectRatio} frame, with the same people, objects, movement, timing, camera and light. The scene goes on past the old edges of the frame. Everybody stays whole and at the size they had: nothing is cropped or stretched, and there are no bars.`
   }
+}
+
+/**
+ * The clip in another shape, with a blurred copy of it around. No model: they
+ * give an edit the shape of the clip it is made from, and leave bars as bars.
+ */
+async function reframe({
+  source,
+  aspectRatio,
+  resolution,
+}: VideoRetouchSettings) {
+  return inFolder(async (folder): Promise<GeneratedFile> => {
+    const original = join(folder, "old.mp4")
+    const saved = await saveReference(source, original)
+    const clip = saved && (await readClip(original))
+    if (!clip) throw new AbortTaskRunError("The clip could not be read.")
+
+    const size = frameOf(aspectRatio!, resolution)
+    const framed = await setInFrame(clip, size, folder).catch((error) => {
+      log.error("Reframing a clip failed", { error })
+      throw new AbortTaskRunError("The clip could not be reframed. Try again.")
+    })
+    return { body: await readFile(framed), contentType: "video/mp4" }
+  })
 }
 
 /** The new picture with the sound the clip had, which may be none at all. */
@@ -79,23 +107,29 @@ export const retouchVideoTask = task({
   run: async ({ generationId }: GenerationPayload) => {
     const row = await loadGeneration(generationId)
     const settings = row.settings
-    const model =
-      settings.kind === "video-retouch"
-        ? getRetouchVideoModel(settings.model)
-        : undefined
-    if (settings.kind !== "video-retouch" || !model?.references) {
+    if (settings.kind !== "video-retouch") {
       throw new AbortTaskRunError("Not a video edit.")
     }
+    const { elements = [], tool } = settings
+
+    if (tool === "reframe") {
+      reportStep("Reframing your clip")
+      const framed = await reframe(settings)
+      reportStep("Saving")
+      return completeGeneration(row, [framed])
+    }
+
+    const model = getRetouchVideoModel(settings.model)
+    if (!model?.references) throw new AbortTaskRunError("Not a video edit.")
 
     reportStep("Reading your clip")
-    const { elements = [], tool } = settings
-    const [clipUrl, references] = await Promise.all([
-      referenceUrl(settings.source),
+    const [clip, references] = await Promise.all([
+      referenceFile(settings.source),
       referenceImages([...settings.references, ...imagesOf(elements)]),
     ])
 
     reportStep("Directing the edit")
-    const edit = describeEdit(settings)
+    const edit = describeEdit({ ...settings, tool })
     const request =
       settings.prompt && `Request: ${spellOut(settings.prompt, elements)}`
     const direction = await directEdit({
@@ -109,8 +143,8 @@ export const retouchVideoTask = task({
               settings.references.length
             )
           : "",
-      clipUrl,
-      imageUrls: references.map(({ data }) => data),
+      clip,
+      images: references.map(({ data }) => data),
       fallback: [edit, request].filter(Boolean).join("\n\n"),
     })
 
@@ -119,13 +153,13 @@ export const retouchVideoTask = task({
       model: model.id,
       prompt: direction,
       inputReferences: [
-        { data: clipUrl, mediaType: "video/mp4" },
+        { data: clip, mediaType: "video/mp4" },
         ...references,
       ],
-      duration: editDuration(settings.clipDuration),
-      // Every other edit keeps the clip's shape.
-      aspectRatio: tool === "reframe" ? settings.aspectRatio! : "adaptive",
-      resolution: RESOLUTIONS[settings.resolution],
+      duration: AS_LONG_AS_THE_CLIP,
+      // An edit always has the shape of the clip it is made from.
+      aspectRatio: "adaptive",
+      resolution: sizeFor(model, settings.resolution),
       generateAudio: true,
     })
 

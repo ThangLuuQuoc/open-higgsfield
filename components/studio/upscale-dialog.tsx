@@ -38,12 +38,13 @@ function UpscaleForm({
   onStarted: () => void
 }) {
   const clip = clipOf(job.settings)
+  const size = job.outputs.find((output) => output.key === source)?.size
   const targets = clip ? upscaleTargets(clip.resolution) : []
   const [model, setModel] = useState(VIDEO_UPSCALE_MODELS[0].id)
   const [picked, setPicked] = useState<UpscaleResolution>("4k")
   const resolution = keep(targets, picked)
   const settingsFor = (model: string) =>
-    upscaleSettings(job.settings, { source, model, resolution })
+    upscaleSettings(job.settings, { source, size, model, resolution })
 
   return (
     <>

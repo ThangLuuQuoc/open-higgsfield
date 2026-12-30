@@ -32,6 +32,7 @@ import {
   getRetouchImageModel,
   getRetouchVideoModel,
   ratioOf,
+  resolutionAround,
   type AspectRatio,
   type ImageAspectRatio,
   type Resolution,
@@ -556,73 +557,95 @@ function VideoForm({
   const { min, max } = EDIT_CLIP_SECONDS
   const refused = picture !== undefined && !isEditable(duration)
 
-  const base: VideoRetouchSettings = {
-    kind: "video-retouch",
+  const reframes = tool === "reframe"
+  const made = {
+    kind: "video-retouch" as const,
     tool,
-    ...request.settings,
     source: file,
     clipDuration: duration ?? min,
-    model: model.id,
-    resolution,
-    keepSound,
-    ...(tool === "reframe" && { aspectRatio: ratio }),
   }
+  const base: VideoRetouchSettings = reframes
+    ? {
+        ...made,
+        prompt: "",
+        references: [],
+        aspectRatio: ratio,
+        resolution:
+          picture && ratio ? resolutionAround(picture, ratio) : resolution,
+        keepSound: true,
+      }
+    : {
+        ...made,
+        ...request.settings,
+        model: model.id,
+        resolution,
+        keepSound,
+      }
   const { settings, problem } = callElements(base, request.mentions.called)
   const ready =
     request.said &&
     !problem &&
     picture &&
     !refused &&
-    (tool !== "reframe" || ratio)
+    (!reframes || ratio)
 
   return (
     <>
-      {tool === "reframe" && (
-        <ShapePicker
-          ratios={ASPECT_RATIOS}
-          value={ratio}
-          onValueChange={setPicked}
-          picture={picture}
-        />
-      )}
-      <RequestFields request={request} problem={problem} />
+      {reframes ? (
+        <>
+          <ShapePicker
+            ratios={ASPECT_RATIOS}
+            value={ratio}
+            onValueChange={setPicked}
+            picture={picture}
+          />
+          <p className="text-xs/4.5 text-muted-foreground">
+            The clip stays whole and keeps its sound. The rest of the frame is
+            the same clip, larger and out of focus.
+          </p>
+        </>
+      ) : (
+        <>
+          <RequestFields request={request} problem={problem} />
 
-      <OptionSelect
-        stacked
-        label="Model"
-        value={model.id}
-        onValueChange={setModelId}
-        options={RETOUCH_VIDEO_MODELS.map((candidate) => ({
-          value: candidate.id,
-          label: candidate.name,
-          description: candidate.description,
-          price: {
-            credits: creditCost({
-              ...settings,
-              model: candidate.id,
-              resolution: keep(candidate.resolutions, resolution),
-            }),
-          },
-        }))}
-      />
-      <div className="grid shrink-0 grid-cols-2 gap-2">
-        <OptionSelect
-          label="Resolution"
-          value={resolution}
-          onValueChange={setResolution}
-          options={model.resolutions.map((value) => ({ value, label: value }))}
-        />
-        <Toggle
-          variant="outline"
-          pressed={keepSound}
-          onPressedChange={setKeepSound}
-          aria-label="Keep the sound"
-          className="h-10 rounded-[12px] text-[13px] font-semibold"
-        >
-          {keepSound ? <Volume1Icon /> : <VolumeXIcon />}
-          {keepSound ? "Sound kept" : "New sound"}
-        </Toggle>
-      </div>
+          <OptionSelect
+            stacked
+            label="Model"
+            value={model.id}
+            onValueChange={setModelId}
+            options={RETOUCH_VIDEO_MODELS.map((candidate) => ({
+              value: candidate.id,
+              label: candidate.name,
+              description: candidate.description,
+              price: {
+                credits: creditCost({
+                  ...settings,
+                  model: candidate.id,
+                  resolution: keep(candidate.resolutions, resolution),
+                }),
+              },
+            }))}
+          />
+          <div className="grid shrink-0 grid-cols-2 gap-2">
+            <OptionSelect
+              label="Resolution"
+              value={resolution}
+              onValueChange={setResolution}
+              options={model.resolutions.map((value) => ({ value, label: value }))}
+            />
+            <Toggle
+              variant="outline"
+              pressed={keepSound}
+              onPressedChange={setKeepSound}
+              aria-label="Keep the sound"
+              className="h-10 rounded-[12px] text-[13px] font-semibold"
+            >
+              {keepSound ? <Volume1Icon /> : <VolumeXIcon />}
+              {keepSound ? "Sound kept" : "New sound"}
+            </Toggle>
+          </div>
+        </>
+      )}
 
       {refused && (
         <p role="alert" className="text-xs/4.5 text-destructive">

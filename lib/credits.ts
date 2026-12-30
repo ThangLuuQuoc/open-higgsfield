@@ -59,6 +59,7 @@ export async function charge(
     description: string
   }
 ) {
+  if (entry.credits <= 0) return
   await lockOrganization(tx, entry.orgId)
 
   const balance = await getBalance(entry.orgId, tx)

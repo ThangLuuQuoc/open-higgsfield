@@ -30,8 +30,9 @@ import { GenrePicker, RigPicker } from "@/components/studios/rig-pickers"
 import { StudioGenerations } from "@/components/studios/studio-generations"
 import { Spinner } from "@/components/ui/spinner"
 import {
-  CINEMA_MODEL,
   DEFAULT_RESOLUTION,
+  STUDIO_MODELS,
+  getStudioModel,
   type AspectRatio,
   type Resolution,
 } from "@/lib/catalog"
@@ -40,6 +41,7 @@ import { FILMS_PATH } from "@/lib/film"
 import {
   callElements,
   creditCost,
+  refusesFrames,
   type CinemaSettings,
 } from "@/lib/generation"
 import { pickedGenre } from "@/lib/studio-draft"
@@ -170,21 +172,30 @@ function CinemaForm({ draft }: { draft: DraftSettings<"cinema"> }) {
   const [lighting, setLighting] = useState(
     draft.lighting ?? CINEMA_LIGHTING[0].id
   )
-  const [duration, setDuration] = useState(
-    keep(CINEMA_MODEL.durations, draft.duration)
+  const [modelId, setModelId] = useState(
+    keep(
+      STUDIO_MODELS.map((candidate) => candidate.id),
+      draft.model
+    )
   )
-  const [aspectRatio, setAspectRatio] = useState<AspectRatio>(
+  const [pickedDuration, setDuration] = useState(draft.duration ?? 5)
+  const [pickedRatio, setAspectRatio] = useState<AspectRatio>(
     draft.aspectRatio ?? "16:9"
   )
-  const [resolution, setResolution] = useState<Resolution>(
+  const [pickedResolution, setResolution] = useState<Resolution>(
     draft.resolution ?? DEFAULT_RESOLUTION
   )
+  const model = getStudioModel(modelId)
+  const duration = keep(model.durations, pickedDuration)
+  const aspectRatio = keep(model.aspectRatios, pickedRatio)
+  const resolution = keep(model.resolutions, pickedResolution)
 
   const mentions = useMentions(prompt, setPrompt)
 
   const base: CinemaSettings = {
     kind: "cinema",
     prompt,
+    model: model.id,
     genre,
     camera,
     lens,
@@ -198,7 +209,13 @@ function CinemaForm({ draft }: { draft: DraftSettings<"cinema"> }) {
     audio,
     startFrame: startFrame?.key,
   }
-  const { settings, problem } = callElements(base, mentions.called)
+  const called = callElements(base, mentions.called)
+  const { settings } = called
+  const problem =
+    called.problem ??
+    (refusesFrames(model, [startFrame?.key])
+      ? `${model.name} takes a JPEG or PNG as the start frame.`
+      : null)
 
   // The chosen genre sits in the middle of the fan, between its neighbours.
   const at = CINEMA_GENRES.findIndex((candidate) => candidate.id === genre)
@@ -297,24 +314,43 @@ function CinemaForm({ draft }: { draft: DraftSettings<"cinema"> }) {
                 onUploadingChange={setUploadingFrame}
               />
               <OptionSelect
+                label="Model"
+                value={model.id}
+                onValueChange={setModelId}
+                options={STUDIO_MODELS.map((candidate) => ({
+                  value: candidate.id,
+                  label: candidate.name,
+                  description: candidate.description,
+                  price: {
+                    credits: creditCost({
+                      ...settings,
+                      model: candidate.id,
+                      duration: keep(candidate.durations, duration),
+                      resolution: keep(candidate.resolutions, resolution),
+                    }),
+                  },
+                }))}
+                className={pillSelectClass}
+              />
+              <OptionSelect
                 label="Aspect ratio"
                 value={aspectRatio}
                 onValueChange={setAspectRatio}
-                options={CINEMA_MODEL.aspectRatios.map((value) => ({ value, label: value }))}
+                options={model.aspectRatios.map((value) => ({ value, label: value }))}
                 className={pillSelectClass}
               />
               <OptionSelect
                 label="Resolution"
                 value={resolution}
                 onValueChange={setResolution}
-                options={CINEMA_MODEL.resolutions.map((value) => ({ value, label: value }))}
+                options={model.resolutions.map((value) => ({ value, label: value }))}
                 className={pillSelectClass}
               />
               <OptionSelect
                 label="Duration"
                 value={duration}
                 onValueChange={setDuration}
-                options={CINEMA_MODEL.durations.map((value) => ({
+                options={model.durations.map((value) => ({
                   value,
                   label: `${value}s`,
                 }))}

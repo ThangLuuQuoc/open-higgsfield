@@ -9,11 +9,13 @@ import type { ReadableStream } from "node:stream/web"
 import { AbortTaskRunError, metadata, wait } from "@trigger.dev/sdk"
 import { log } from "./log"
 import { and, eq, isNull } from "drizzle-orm"
+import sharp from "sharp"
 
 import { getDb, schema } from "@/lib/db"
 import type { GenerationRow, StoredOutput } from "@/lib/db/schema"
 import type { GenerationSettings } from "@/lib/generation"
 import { deleteFiles, failGeneration } from "@/lib/generations"
+import { readClipInfo } from "@/lib/mp4"
 import { deleteObject, outputKey, putObject, signUrl } from "@/lib/storage"
 import {
   generateVideoWithAutoVeo,
@@ -54,15 +56,57 @@ export function referenceUrl(key: string) {
   return signUrl(key, { expiresIn: REFERENCE_LINK_TTL })
 }
 
-/** Reference images as the video models take them: links that say what they are. */
+/** Whether files are kept on this machine, where no provider can fetch them. */
+function storedHere() {
+  const endpoint = process.env.AWS_ENDPOINT_URL
+  return (
+    !!endpoint &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(new URL(endpoint).hostname)
+  )
+}
+
+/**
+ * One of our stored references for a provider: a link, or else the file. AI
+ * Gateway takes 300 KB of files with a video request, so an image goes small.
+ * A clip cannot go that way at all: the models only take a link to one.
+ */
+export async function referenceFile(key: string): Promise<string | Uint8Array> {
+  if (!storedHere()) return referenceUrl(key)
+  if (/\.(mp4|mov)$/.test(key)) {
+    throw new AbortTaskRunError(
+      "Working from a clip needs file storage on the Internet, and this one is only on this machine. Point AWS_ENDPOINT_URL at one the models can reach."
+    )
+  }
+  return sharp(await readReference(key))
+    .rotate()
+    .resize(640, 640, { fit: "inside", withoutEnlargement: true })
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 80 })
+    .toBuffer()
+}
+
+/** The same for a language model, which takes a link as a `URL`. */
+export function toSee(file: string | Uint8Array) {
+  return typeof file === "string" ? new URL(file) : file
+}
+
+/** Reference images as the video models take them, saying what they are. */
 export function referenceImages(keys: string[]) {
   return Promise.all(
     keys.map(async (key) => ({
-      data: await referenceUrl(key),
-      mediaType: `image/${key.slice(key.lastIndexOf(".") + 1).replace("jpg", "jpeg")}`,
+      data: await referenceFile(key),
+      mediaType: storedHere()
+        ? "image/jpeg"
+        : `image/${key.slice(key.lastIndexOf(".") + 1).replace("jpg", "jpeg")}`,
     }))
   )
 }
+
+/**
+ * The duration to ask Seedance for when it works on a clip: it takes no other,
+ * and makes the new clip about as long as the one it is made from.
+ */
+export const AS_LONG_AS_THE_CLIP = -1
 
 /** One of our stored references, read into memory. */
 export async function readReference(key: string) {
@@ -100,6 +144,11 @@ export async function settleFailure({
 
 export type GeneratedFile = { body: Uint8Array; contentType: string }
 
+function sizeOf({ body, contentType }: GeneratedFile) {
+  const clip = contentType.startsWith("video/") ? readClipInfo(body) : null
+  return clip ? { width: clip.width, height: clip.height } : undefined
+}
+
 /**
  * Copies the results into the bucket and marks the generation completed. The
  * generation is already paid for by now, so each upload tries a few times.
@@ -113,6 +162,8 @@ export async function completeGeneration(
   const outputs: StoredOutput[] = files.map((file, index) => ({
     key: outputKey(row.orgId, row.id, index, file.contentType),
     contentType: file.contentType,
+    // Making a clip larger is priced by what it measures.
+    size: sizeOf(file),
   }))
   // Nothing points at the files until the row does, so they are removed here
   // whenever the row will not: a failed batch, or a removed generation.
@@ -209,8 +260,12 @@ export async function generateVideo(
     }
   }
 
-  const { operation } = await startVideo(request)
+  const { operation, warnings } = await startVideo(request)
   log.info("Video generation started", { operation })
+  // A setting the provider ignores can change what it makes, and what it bills.
+  if (warnings.length > 0) {
+    log.warn("The provider ignored a setting", { model: request.model, warnings })
+  }
 
   const deadline = Date.now() + timeoutMs
 

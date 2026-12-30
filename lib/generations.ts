@@ -68,6 +68,7 @@ export async function toJob(
       key: output.key,
       url: `/api/generations/${row.id}/file?i=${index}`,
       contentType: output.contentType,
+      size: output.size,
     })),
     runId: pending ? row.runId! : undefined,
     publicAccessToken: pending
@@ -122,6 +123,9 @@ const OURS = /https?:\/\/|vercel|ai.?gateway|api.?key|credit card|insufficient (
  * about the prompt; about our account with it, they are only for the log.
  */
 function publicReason(id: string, reason: string) {
+  if (/may contain real person/i.test(reason)) {
+    return "This model does not take pictures of real people. Choose another one, such as Wan or Grok Imagine, or use a picture without people."
+  }
   if (!OURS.test(reason)) return reason
   console.error("Generation failed on our side", id, reason)
   return "The service that makes this is not available right now. Try again later."
@@ -496,7 +500,12 @@ async function parseSettings(
     const made = await findKeeper(orgId, source)
     const settings =
       made && isOutputOf(made, source)
-        ? upscaleSettings(made.settings, { source, model, resolution })
+        ? upscaleSettings(made.settings, {
+            source,
+            size: made.outputs.find(({ key }) => key === source)?.size,
+            model,
+            resolution,
+          })
         : null
     // What was made decides the kind; anything else was not what was asked.
     return settings?.kind === kind ? settings : null

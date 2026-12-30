@@ -1,15 +1,16 @@
 import { AbortTaskRunError, task } from "@trigger.dev/sdk"
 
-import { EDIT_MODEL, EDIT_STEPS, RESOLUTIONS } from "@/lib/catalog"
-import { editDuration, type VideoEditSettings } from "@/lib/generation"
+import { EDIT_MODEL, EDIT_STEPS, sizeFor } from "@/lib/catalog"
+import type { VideoEditSettings } from "@/lib/generation"
 import { imagesOf, introduce, spellOut } from "@/lib/mentions"
 import { directEdit } from "@/src/trigger/direct-edit"
 import {
+  AS_LONG_AS_THE_CLIP,
   completeGeneration,
   generateVideo,
   loadGeneration,
   referenceImages,
-  referenceUrl,
+  referenceFile,
   reportStep,
   settleFailure,
   type GenerationPayload,
@@ -61,8 +62,8 @@ export const editVideoTask = task({
     }
 
     reportStep(EDIT_STEPS[0])
-    const [clipUrl, references] = await Promise.all([
-      referenceUrl(settings.clip),
+    const [clip, references] = await Promise.all([
+      referenceFile(settings.clip),
       referenceImages([...settings.references, ...imagesOf(settings.elements)]),
     ])
 
@@ -73,8 +74,8 @@ export const editVideoTask = task({
         ? `Request: ${spellOut(settings.prompt, settings.elements)}`
         : "No written request: use the reference images.",
       known: introduceCalled(settings),
-      clipUrl,
-      imageUrls: references.map(({ data }) => data),
+      clip,
+      images: references.map(({ data }) => data),
       fallback: fallbackDirection(settings),
     })
 
@@ -83,13 +84,13 @@ export const editVideoTask = task({
       model: EDIT_MODEL.id,
       prompt: direction,
       inputReferences: [
-        { data: clipUrl, mediaType: "video/mp4" },
+        { data: clip, mediaType: "video/mp4" },
         ...references,
       ],
-      duration: editDuration(settings.clipDuration),
+      duration: AS_LONG_AS_THE_CLIP,
       // The new video keeps the clip's shape.
       aspectRatio: "adaptive",
-      resolution: RESOLUTIONS[settings.resolution],
+      resolution: sizeFor(EDIT_MODEL, settings.resolution),
       generateAudio: true,
     })
 

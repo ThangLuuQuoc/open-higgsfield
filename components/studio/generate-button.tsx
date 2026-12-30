@@ -135,7 +135,7 @@ export function GenerateButton({
         {cost !== undefined && (
           <span className={cn("flex items-center gap-1", tall && "text-[13px]")}>
             <SparkleIcon className="fill-current" />
-            {tall ? formatCredits(cost) : cost.toLocaleString()}
+            {tall || cost === 0 ? formatCredits(cost) : cost.toLocaleString()}
           </span>
         )}
       </Button>

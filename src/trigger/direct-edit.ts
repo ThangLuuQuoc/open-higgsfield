@@ -2,6 +2,7 @@ import { generateText } from "ai"
 import { log } from "./log"
 
 import { DIRECTOR_MODEL } from "@/lib/catalog"
+import { toSee } from "@/src/trigger/shared"
 
 /**
  * A vision model watches the clip, looks at the pictures and turns what the
@@ -12,8 +13,8 @@ export async function directEdit({
   brief,
   request,
   known,
-  clipUrl,
-  imageUrls,
+  clip,
+  images,
   fallback,
 }: {
   /** What kind of edit this is, and what must stay. */
@@ -21,8 +22,8 @@ export async function directEdit({
   request: string
   /** Who and what is in the pictures; may be empty. */
   known: string
-  clipUrl: string
-  imageUrls: string[]
+  clip: string | Uint8Array
+  images: (string | Uint8Array)[]
   fallback: string
 }) {
   let written = fallback
@@ -38,10 +39,10 @@ export async function directEdit({
               type: "text",
               text: [request, known].filter(Boolean).join("\n\n"),
             },
-            { type: "file", data: new URL(clipUrl), mediaType: "video/mp4" },
-            ...imageUrls.map((url) => ({
+            { type: "file", data: toSee(clip), mediaType: "video/mp4" },
+            ...images.map((image) => ({
               type: "image" as const,
-              image: new URL(url),
+              image: toSee(image),
             })),
           ],
         },

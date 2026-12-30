@@ -2,7 +2,7 @@ import { generateText } from "ai"
 import { AbortTaskRunError, task } from "@trigger.dev/sdk"
 import { log } from "./log"
 
-import { DIRECTOR_MODEL, RESOLUTIONS, getVideoModel } from "@/lib/catalog"
+import { DIRECTOR_MODEL, getVideoModel, sizeFor } from "@/lib/catalog"
 import {
   imagesOf,
   introduce,
@@ -16,7 +16,7 @@ import {
   generateVideo,
   loadGeneration,
   referenceImages,
-  referenceUrl,
+  referenceFile,
   reportStep,
   settleFailure,
   type GenerationPayload,
@@ -77,15 +77,15 @@ export const generateVideoTask = task({
 
     reportStep("Generating your video")
     const [startFrame, endFrame, references] = await Promise.all([
-      settings.startFrame && referenceUrl(settings.startFrame),
-      settings.endFrame && referenceUrl(settings.endFrame),
+      settings.startFrame && referenceFile(settings.startFrame),
+      settings.endFrame && referenceFile(settings.endFrame),
       referenceImages(imagesOf(called)),
     ])
 
     const video = await generateVideo({
       model: model.id,
       duration: settings.duration,
-      resolution: RESOLUTIONS[settings.resolution],
+      resolution: sizeFor(model, settings.resolution),
       generateAudio: settings.audio,
       // With a start frame, models that can take the ratio from it must.
       aspectRatio:

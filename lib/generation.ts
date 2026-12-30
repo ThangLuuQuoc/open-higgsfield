@@ -1,6 +1,5 @@
 import {
   ASPECT_RATIOS,
-  CINEMA_MODEL,
   EDIT_CLIP_SECONDS,
   EDIT_MAX_REFERENCES,
   EDIT_MODEL,
@@ -10,7 +9,9 @@ import {
   IMAGE_MAX_COUNT,
   IMAGE_UPSCALE,
   MARKETING_DURATIONS,
-  MARKETING_MODEL,
+  STUDIO_MODELS,
+  assumedSize,
+  getStudioModel,
   SOUNDTRACK_USD,
   SOUND_MODELS,
   SPEECH_MAX_CHARS,
@@ -26,10 +27,12 @@ import {
   imageUploads,
   joinUsd,
   lipsyncDurations,
+  REFRAME_RESOLUTIONS,
   toCredits,
   upscaleTargets,
   type AspectRatio,
   type EditMode,
+  type FrameSize,
   type ImageAspectRatio,
   type Resolution,
   type UpscaleResolution,
@@ -142,6 +145,8 @@ export type AudioSettings = {
 export type CinemaSettings = {
   kind: "cinema"
   prompt: string
+  /** Unset for a shot of a film, and for shots from before there was a choice. */
+  model?: string
   genre: string
   camera: string
   lens: string
@@ -181,6 +186,8 @@ export type MarketingSettings = {
   /** The brief; may be empty. */
   prompt: string
   format: string
+  /** Unset for ads from before there was a choice. */
+  model?: string
   /** What its page says about the product, when it came from a link. */
   product?: ProductFacts
   /** File keys of the product photos; none when the brief calls a product. */
@@ -214,6 +221,8 @@ export type VideoUpscaleSettings = {
   model: string
   /** What the original is: this decides the price. */
   from: Resolution
+  /** What it measures, when that was written down as it was made. */
+  size?: FrameSize
   duration: number
   fps: number
   /** What it becomes. */
@@ -291,7 +300,8 @@ export type VideoRetouchSettings = {
   /** File key of the clip, and its length in seconds. */
   source: string
   clipDuration: number
-  model: string
+  /** Reframe has none: the clip is set in its new shape without one. */
+  model?: string
   resolution: Resolution
   references: string[]
   light?: string
@@ -363,7 +373,12 @@ export type Job = {
   createdAt: number
   status: "pending" | "completed" | "error"
   /** Permanent links to the stored results, set once the job has completed. */
-  outputs: { key: string; url: string; contentType: string }[]
+  outputs: {
+    key: string
+    url: string
+    contentType: string
+    size?: FrameSize
+  }[]
   /** The outputs, by position, that the member looking has marked. */
   favorites: number[]
   folderId: string | null
@@ -425,7 +440,10 @@ export function estimateUsd(settings: GenerationSettings) {
     case "cinema":
       return (
         settings.duration *
-          CINEMA_MODEL.usdPerSecond(settings.resolution, settings.audio) +
+          getStudioModel(settings.model).usdPerSecond(
+            settings.resolution,
+            settings.audio
+          ) +
         0.01
       )
     case "lipsync":
@@ -436,7 +454,10 @@ export function estimateUsd(settings: GenerationSettings) {
     case "marketing":
       return (
         settings.duration *
-          MARKETING_MODEL.usdPerSecond(settings.resolution, true) +
+          getStudioModel(settings.model).usdPerSecond(
+            settings.resolution,
+            true
+          ) +
         0.01
       )
     case "image-upscale":
@@ -444,7 +465,7 @@ export function estimateUsd(settings: GenerationSettings) {
     case "video-upscale":
       return getVideoUpscaleModel(settings.model)!.usd({
         frames: settings.duration * settings.fps,
-        from: settings.from,
+        from: settings.size ?? assumedSize(settings.from),
         to: settings.resolution,
       })
     // A few pages of text through the same model as the direction step.
@@ -461,6 +482,7 @@ export function estimateUsd(settings: GenerationSettings) {
       return model.usdPerImage + images * (model.usdPerReference ?? 0)
     }
     case "video-retouch":
+      if (settings.tool === "reframe") return 0
       return editUsd(
         getRetouchVideoModel(settings.model)!,
         editDuration(settings.clipDuration),
@@ -494,16 +516,16 @@ export function clipOf(settings: GenerationSettings): Clip | null {
         fps: EDIT_MODEL.fps,
       }
     case "cinema": {
-      const { duration, resolution } = settings
-      return { duration, resolution, fps: CINEMA_MODEL.fps }
+      const { duration, resolution, model } = settings
+      return { duration, resolution, fps: getStudioModel(model).fps }
     }
     case "lipsync": {
       const { duration, resolution, model } = settings
       return { duration, resolution, fps: getLipsyncModel(model)?.fps ?? 30 }
     }
     case "marketing": {
-      const { duration, resolution } = settings
-      return { duration, resolution, fps: MARKETING_MODEL.fps }
+      const { duration, resolution, model } = settings
+      return { duration, resolution, fps: getStudioModel(model).fps }
     }
     case "video-upscale": {
       const { duration, resolution, fps } = settings
@@ -529,9 +551,15 @@ export function clipOf(settings: GenerationSettings): Clip | null {
  */
 export function upscaleSettings(
   made: GenerationSettings,
-  asked: { source: string; model?: unknown; resolution?: unknown }
+  asked: {
+    source: string
+    /** What that file measures, if it is known. */
+    size?: FrameSize
+    model?: unknown
+    resolution?: unknown
+  }
 ): ImageUpscaleSettings | VideoUpscaleSettings | null {
-  const { source } = asked
+  const { source, size } = asked
   const { prompt } = made
 
   if (made.kind === "image" || made.kind === "image-retouch") {
@@ -558,6 +586,7 @@ export function upscaleSettings(
     source,
     model: model.id,
     from: clip.resolution,
+    size,
     duration: clip.duration,
     fps: clip.fps,
     resolution,
@@ -578,7 +607,7 @@ function referenceLimits(settings: GenerationSettings) {
       return { name, limits, attached: 0, pinned }
     }
     case "cinema": {
-      const { name, references: limits } = CINEMA_MODEL
+      const { name, references: limits } = getStudioModel(settings.model)
       const pinned = Boolean(settings.startFrame)
       return { name, limits, attached: 0, pinned }
     }
@@ -588,7 +617,7 @@ function referenceLimits(settings: GenerationSettings) {
       return { name, limits, attached, pinned: false }
     }
     case "marketing": {
-      const { name, references: limits } = MARKETING_MODEL
+      const { name, references: limits } = getStudioModel(settings.model)
       const attached = settings.products.length
       return { name, limits, attached, pinned: false }
     }
@@ -601,7 +630,9 @@ function referenceLimits(settings: GenerationSettings) {
       return { name, limits: { max: maxReferences }, attached, pinned: false }
     }
     case "video-retouch": {
-      const { name, references: limits } = getRetouchVideoModel(settings.model)!
+      const model = getRetouchVideoModel(settings.model)
+      if (!model) return null
+      const { name, references: limits } = model
       const attached = settings.references.length
       return { name, limits, attached, pinned: false }
     }
@@ -776,6 +807,12 @@ export function refusesFrames(
   return Boolean(model.noWebp && frames.some((key) => key?.endsWith(".webp")))
 }
 
+/** The model a studio was asked for, its own when it was not asked for one. */
+function readStudioModel(id: unknown) {
+  if (id === undefined) return getStudioModel(undefined)
+  return STUDIO_MODELS.find((model) => model.id === id)
+}
+
 function text(value: unknown, max: number) {
   return typeof value === "string" && value.length <= max ? value.trim() : null
 }
@@ -912,16 +949,18 @@ export function parseGenerationSettings(
         lighting: findChoice(CINEMA_LIGHTING, input.lighting),
       }
       if (!prompt || Object.values(picks).some((pick) => !pick)) return null
-      if (!CINEMA_MODEL.durations.includes(duration as number)) return null
-      if (!CINEMA_MODEL.aspectRatios.includes(aspectRatio as AspectRatio)) return null
-      if (!CINEMA_MODEL.resolutions.includes(resolution as Resolution)) return null
+      const model = readStudioModel(input.model)
+      if (!model?.durations.includes(duration as number)) return null
+      if (!model.aspectRatios.includes(aspectRatio as AspectRatio)) return null
+      if (!model.resolutions.includes(resolution as Resolution)) return null
       if (typeof audio !== "boolean") return null
       const startFrame = input.startFrame ? image(input.startFrame) : undefined
-      if (startFrame === null) return null
+      if (startFrame === null || refusesFrames(model, [startFrame])) return null
 
       return {
         kind: "cinema",
         prompt,
+        ...(input.model !== undefined && { model: model.id }),
         genre: picks.genre!.id,
         camera: picks.camera!.id,
         lens: picks.lens!.id,
@@ -973,7 +1012,8 @@ export function parseGenerationSettings(
       if (prompt === null || !format || !products) return null
       if (!(MARKETING_DURATIONS as readonly unknown[]).includes(duration)) return null
       if (!(MARKETING_ASPECT_RATIOS as readonly unknown[]).includes(aspectRatio)) return null
-      if (!MARKETING_MODEL.resolutions.includes(resolution as Resolution)) return null
+      const model = readStudioModel(input.model)
+      if (!model?.resolutions.includes(resolution as Resolution)) return null
       const product = input.product ? parseProduct(input.product) : undefined
       if (product === null) return null
 
@@ -981,6 +1021,7 @@ export function parseGenerationSettings(
         kind: "marketing",
         prompt,
         format: format.id,
+        ...(input.model !== undefined && { model: model.id }),
         product,
         products,
         duration: duration as number,
@@ -1051,19 +1092,31 @@ export function parseGenerationSettings(
       const prompt = text(input.prompt, 4000)
       const source = file(input.source, /\.(mp4|mov)$/)
       const tool = getRetouchTool(input.tool, "video")?.id
-      const model = getRetouchVideoModel(String(input.model))
       const { clipDuration, keepSound } = input
       const resolution = input.resolution as Resolution
       const aspectRatio = input.aspectRatio as AspectRatio
       if (prompt === null || !source || !tool || tool === "area") return null
-      if (!model?.resolutions.includes(resolution)) return null
       if (!isEditable(clipDuration) || typeof keepSound !== "boolean") return null
 
-      const change =
-        tool === "reframe"
-          ? ASPECT_RATIOS.includes(aspectRatio) && { references: [], aspectRatio }
-          : readChange(input, prompt, tool, images)
-      if (!change) return null
+      if (tool === "reframe") {
+        if (!ASPECT_RATIOS.includes(aspectRatio)) return null
+        if (!REFRAME_RESOLUTIONS.includes(resolution)) return null
+        return {
+          kind: "video-retouch",
+          tool,
+          prompt: "",
+          source,
+          clipDuration,
+          resolution,
+          references: [],
+          aspectRatio,
+          keepSound: true,
+        }
+      }
+
+      const model = getRetouchVideoModel(input.model)
+      const change = readChange(input, prompt, tool, images)
+      if (!model?.resolutions.includes(resolution) || !change) return null
 
       return {
         kind: "video-retouch",
