@@ -64,7 +64,7 @@ Các điểm cần nhớ hoặc còn phải xem:
 
 ## Chạy tiếp ở máy khác
 
-1. Clone repo, dùng Node 22, chạy `npm ci`. Giai đoạn 1 đến 6 đã ở trên `main`. Giai đoạn 7A nằm trên nhánh `feat/product-studio` cho tới khi được gộp.
+1. Clone repo, dùng Node 22, chạy `npm ci`. Giai đoạn 1 đến 6 và 7A đã ở trên `main`.
 2. Chạy auth-platform bên cạnh. Bản đó phải có ứng dụng `open-studio` (lệnh `seed:open-studio`); thiếu phần này thì không đăng nhập vào OpenStudio được.
 3. Tạo `.env.local` theo README. File này không nằm trong git, nên phải điền lại khoá ở máy mới.
 4. Đổi `project` trong `trigger.config.ts` sang dự án Trigger.dev của bạn. Giá trị hiện tại là dự án thử nghiệm của máy đang phát triển.
