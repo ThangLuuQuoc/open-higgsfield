@@ -17,6 +17,7 @@ import {
   SPEECH_MAX_CHARS,
   editUsd,
   getImageModel,
+  drawingUsd,
   getLipsyncModel,
   getProductModel,
   getRetouchImageModel,
@@ -462,10 +463,7 @@ export function estimateUsd(settings: GenerationSettings) {
       const model = getImageModel(settings.model)!
       const images =
         settings.references.length + imagesOf(settings.elements).length
-      return (
-        settings.count *
-        (model.usdPerImage + images * (model.usdPerReference ?? 0))
-      )
+      return drawingUsd(model, settings.count, images)
     }
     case "audio":
       return settings.prompt.length * getSpeechModel(settings.model)!.usdPerChar
@@ -475,10 +473,7 @@ export function estimateUsd(settings: GenerationSettings) {
         settings.products.length +
         settings.person.length +
         imagesOf(settings.elements).length
-      return (
-        settings.count *
-        (model.usdPerImage + images * (model.usdPerReference ?? 0))
-      )
+      return drawingUsd(model, settings.count, images)
     }
     // One cent covers the direction step of the two studios that have one.
     case "cinema":
@@ -523,7 +518,7 @@ export function estimateUsd(settings: GenerationSettings) {
       if (!model) return FILL_MODEL.usd
       const images =
         1 + settings.references.length + imagesOf(settings.elements).length
-      return model.usdPerImage + images * (model.usdPerReference ?? 0)
+      return drawingUsd(model, 1, images)
     }
     case "video-retouch":
       if (settings.tool === "reframe") return 0

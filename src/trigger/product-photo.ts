@@ -21,7 +21,7 @@ function describeShot(mode: ProductSettings["mode"], product: string, person: st
     case "photo":
       return `Take one advertising photo of ${product}. It is the hero: whole, in sharp focus and the first thing seen, standing or lying as it really would, with true contact shadows and reflections. Nobody is in the photo unless the request asks for them.`
     case "try-on":
-      return `Take one fashion photo of ${person} wearing ${product}. Clothes replace what they would be worn in place of, and everything else that person wears stays or is kept plain. Bags, shoes, glasses and jewellery are worn or carried the way they are meant to be. If somebody else is wearing it in the pictures, take only the item from them, never their face or body. It fits this body naturally, with real folds and drape. Frame the photo so that all of the item is seen.`
+      return `Take one fashion photo of ${person} wearing ${product}. Clothes replace what they would be worn in place of, and everything else that person wears stays or is kept plain. Bags, shoes, glasses and jewellery are worn or carried the way they are meant to be. If somebody else is wearing it in the pictures, take only the item from them, never their face, body or the rest of what they wear. It fits this body naturally, with real folds and drape. Come as close as possible with all of the item in the photo: head and shoulders for glasses or jewellery, from the knees up for a bag, the whole person only for shoes or a full outfit.`
     case "avatar":
       return `Take one photo of ${person} presenting ${product} to the camera, as the host of a sales video. They hold it up in one hand beside their chest, at its real size, with its front and label facing the camera and no fingers over the name. The hand is natural, with five fingers and a real grip. They look straight into the camera with a friendly face and a closed mouth, about to speak. From the waist up, with the whole head in the photo and a little room above it.`
   }
@@ -47,7 +47,7 @@ function instruct(settings: ProductSettings) {
 
   return [
     describeShot(mode, product, who),
-    "The product is exactly the one in its pictures: the same shape, proportions, material, colours, pattern, label and logo, with every word on it spelled and placed as it is there. If several pictures show it, they are the same product from different sides, or parts that belong together. Take nothing else from those pictures: no background, props, watermark or price tag.",
+    "The product is exactly the one in its pictures: the same shape, proportions, material, colours, pattern, label and logo, with every word on it spelled and placed as it is there. If several pictures show it, they are the same product from different sides, or parts that belong together. If the request names one thing in them, that thing alone is the product. A side of it that no picture shows stays plain, without made-up words. Take nothing else from those pictures: no background, props, watermark or price tag.",
     mode !== "photo" &&
       "The person is exactly the one in their pictures: the same face, hair, skin tone, age and build.",
     `The place: ${scene || "one that suits the product and the people who buy it"}. Light and perspective are the same on everything in the photo.`,

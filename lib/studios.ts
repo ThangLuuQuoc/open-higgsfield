@@ -395,7 +395,7 @@ export const PRODUCT_MODES = [
     name: "Try-on",
     description: "Clothes, bags or glasses on a person",
     placeholder:
-      "Anything else about the look, like \"tucked in, walking\". Type @ to bring in a saved product or place.",
+      "Say which item if a photo shows several, like \"only the glasses\", and how it is worn. Type @ to bring in a saved product or place.",
   },
   {
     id: "avatar",

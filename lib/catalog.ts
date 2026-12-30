@@ -402,7 +402,7 @@ export type ImageModel = {
   /** How many images it works from at most; 0 means prompt only. */
   maxReferences: number
   usdPerImage: number
-  /** What each of those adds to the price of every image made. */
+  /** What each of those adds to the price of a call, see `drawingUsd`. */
   usdPerReference?: number
   /**
    * Set for a language model that draws: it is called as one, once per image,
@@ -441,6 +441,8 @@ export const IMAGE_MODELS: readonly ImageModel[] = [
     description: "Precise edits, the same subject every time",
     maxReferences: IMAGE_MAX_INPUTS,
     usdPerImage: 0.035,
+    // Not on the gateway's price list; worked out from what three runs cost.
+    usdPerReference: 0.008,
     sizes: SEEDREAM_SIZES,
   },
   {
@@ -484,6 +486,17 @@ export const IMAGE_MODELS: readonly ImageModel[] = [
     usdPerImage: 0.02,
   },
 ]
+
+/**
+ * What a model charges for a number of images made from pictures. One with an
+ * `imageSize` is sent the pictures again for every image, the others once.
+ */
+export function drawingUsd(model: ImageModel, count: number, pictures: number) {
+  const calls = model.imageSize ? count : 1
+  return (
+    count * model.usdPerImage + calls * pictures * (model.usdPerReference ?? 0)
+  )
+}
 
 export function getImageModel(id: string) {
   return IMAGE_MODELS.find((model) => model.id === id)

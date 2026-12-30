@@ -37,7 +37,8 @@ Các điểm cần nhớ hoặc còn phải xem:
 - **Đổi người, đổi bối cảnh, chỉnh sáng trên ảnh**: model vẽ lại cả tấm, nên chi tiết nhỏ có thể khác đi và kích thước là của model.
 - **Sửa video** (Seedance 2.5 và 2.6 Flash): bản Flash chạy được, clip 4 giây ở 480p hết khoảng 0,20 USD, đúng mức app tính. Model chỉ nhận clip qua link trên Internet, chỉ nhận `duration: -1` và luôn giữ khung của clip gốc.
 - **Nhạc và hiệu ứng** (ElevenLabs): chưa rõ mô tả được dài bao nhiêu, đang chặn ở 2.000 và 450 ký tự.
-- **Product Studio**: cả ba chế độ mới chạy với Seedream 5.5. Seedream đóng dấu "AI generated" ở góc ảnh. Người cầm sản phẩm rồi nói đã chạy với Grok Imagine 1.5 Lite, chưa có ai nghe lại giọng tiếng Việt. Chưa thử với bao bì nhiều chữ, giày, kính, túi và ảnh sản phẩm có người khác đang mặc.
+- **Product Studio**: cả ba chế độ mới chạy với Seedream 5.5. Seedream đóng dấu "AI generated" ở góc ảnh. Người cầm sản phẩm rồi nói đã chạy với Grok Imagine 1.5 Lite, chưa có ai nghe lại giọng tiếng Việt. Bao bì nhiều chữ tiếng Việt giữ đúng từng chữ ở mặt trước, nhưng model tự bịa chữ nhỏ ở mặt bên không có trong ảnh. Túi đạt. Ảnh có nhiều món (người khác đang đeo kính và mặc áo) thì phải ghi rõ món nào, ví dụ "chỉ lấy cặp kính": để trống thì model lấy nhầm áo, ghi rõ thì lấy đúng kính. Lời dặn không bịa chữ ở mặt bên bao bì và chụp túi gần hơn chưa chạy lại. Chưa thử giày.
+- **Giá Seedream 5.5**: ngoài 0,035 USD mỗi ảnh còn khoảng 0,008 USD cho mỗi ảnh đưa vào. Bảng giá của Gateway không ghi khoản này, con số suy ra từ số dư và khớp cả ba lần đo. Seedream 4.5 có thể cũng vậy, chưa đo.
 - **Đọc link sản phẩm**: đã đọc được trang thật của vài cửa hàng. Shopee không đọc được vì trang chỉ hiện nội dung trong trình duyệt; khi đó phải tự thêm ảnh và mô tả.
 
 ## Đã cố ý để lại
