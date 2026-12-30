@@ -6,6 +6,8 @@ import { getDb, isUuid, schema } from "@/lib/db"
 import type { GenerationRow } from "@/lib/db/schema"
 import { resolveElements } from "@/lib/elements"
 import { joinTakes, readFilmLink } from "@/lib/films"
+import { buildSettings } from "@/lib/montage"
+import { MontageError, readMontageLink } from "@/lib/montages"
 import {
   TASK_IDS,
   clipOf,
@@ -41,8 +43,8 @@ const LIBRARY_PAGE = 48
 /** How many files the editing room offers to go on with. */
 const RECENT_EDITS = 12
 
-/** How many of the generations made for a film are looked at. */
-const FILM_JOBS = 300
+/** How many of the generations made for a film or a montage are looked at. */
+const OWNED_JOBS = 300
 
 /** Shapes a row for the browser, with a token to follow it while it runs. */
 export async function toJob(
@@ -63,6 +65,7 @@ export async function toJob(
     folderId: row.folderId,
     filmId: row.filmId,
     shotId: row.shotId,
+    montageId: row.montageId,
     parentId: row.parentId,
     outputs: row.outputs.map((output, index) => ({
       key: output.key,
@@ -261,11 +264,12 @@ export async function listJobs(
   return toJobs(rows, userId)
 }
 
-/** What was generated for one film, newest first, whatever the kind. */
-export async function listFilmJobs(
+/** What was made for one film or montage, newest first, whatever the kind. */
+export async function listJobsFor(
   orgId: string,
   userId: string,
-  filmId: string
+  owner: "filmId" | "montageId",
+  id: string
 ) {
   const rows = await getDb()
     .select()
@@ -273,12 +277,12 @@ export async function listFilmJobs(
     .where(
       and(
         eq(schema.generations.orgId, orgId),
-        eq(schema.generations.filmId, filmId),
+        eq(schema.generations[owner], id),
         alive()
       )
     )
     .orderBy(desc(schema.generations.createdAt))
-    .limit(FILM_JOBS)
+    .limit(OWNED_JOBS)
 
   return toJobs(rows, userId)
 }
@@ -355,7 +359,12 @@ export async function listRecentEdits(orgId: string, userId: string) {
     .where(
       and(
         eq(generations.orgId, orgId),
-        inArray(generations.kind, ["image-retouch", "video-retouch", "soundtrack"]),
+        inArray(generations.kind, [
+          "image-retouch",
+          "video-retouch",
+          "soundtrack",
+          "captions",
+        ]),
         eq(generations.status, "completed"),
         isNull(generations.removedAt)
       )
@@ -442,11 +451,12 @@ export async function listLibrary(
   }
 }
 
-/** What to generate, and what it belongs to: a film, or a line of edits. */
+/** What to generate, and what it belongs to. */
 type GenerationRequest = {
   settings: GenerationSettings
   filmId: string | null
   shotId: string | null
+  montageId: string | null
   origin: string | null
   parentId: string | null
 }
@@ -454,14 +464,18 @@ type GenerationRequest = {
 /**
  * Validates what a member asked to generate; null when it is malformed. Work
  * on a film names the film, and its shots by the generations that made them;
- * throws `FilmError` when one of those is gone. See also `parseSettings`.
+ * throws `FilmError` when one of those is gone. A montage is built from what is
+ * saved of it, whatever the request says. See also `parseSettings`.
  */
 export async function parseRequest(
   orgId: string,
   body: unknown
 ): Promise<GenerationRequest | null> {
   if (typeof body !== "object" || body === null) return null
-  const { kind, film } = body as Record<string, unknown>
+  const { kind, film, montage } = body as Record<string, unknown>
+  if (kind === "montage" || kind === "montage-script") {
+    return parseMontageRequest(orgId, kind, body, montage)
+  }
   const filmed = kind === "cinema" || kind === "storyboard" || kind === "film"
   const link = filmed ? await readFilmLink(orgId, film) : null
   // Only a shot can also be made on its own.
@@ -478,9 +492,38 @@ export async function parseRequest(
     settings,
     filmId: link?.film.id ?? null,
     shotId: (kind === "cinema" && link?.shotId) || null,
+    montageId: null,
     origin: null,
     parentId: null,
     ...line,
+  }
+}
+
+async function parseMontageRequest(
+  orgId: string,
+  kind: "montage" | "montage-script",
+  body: object,
+  link: unknown
+): Promise<GenerationRequest | null> {
+  const montage = await readMontageLink(orgId, link)
+  if (!montage) return null
+
+  let settings: GenerationSettings | null
+  if (kind === "montage-script") {
+    settings = parseGenerationSettings(body, () => false)
+    if (!settings) return null
+  } else {
+    const built = buildSettings(montage)
+    if (built.problem !== null) throw new MontageError(built.problem)
+    settings = built.settings
+  }
+  return {
+    settings,
+    filmId: null,
+    shotId: null,
+    montageId: montage.id,
+    origin: null,
+    parentId: null,
   }
 }
 
@@ -512,12 +555,14 @@ async function parseSettings(
   }
 
   const settings = parseGenerationSettings(body, (key) => ownsKey(orgId, key))
-  if (settings?.kind === "soundtrack") {
+  if (settings?.kind === "soundtrack" || settings?.kind === "captions") {
     const { source } = settings
     const made = await findKeeper(orgId, source)
     // Made again, it starts from the copy the first one kept of its video.
     const again =
-      made?.settings.kind === "soundtrack" && made.settings.source === source
+      (made?.settings.kind === "soundtrack" ||
+        made?.settings.kind === "captions") &&
+      made.settings.source === source
     if (!made || !(again || isOutputOf(made, source))) return settings
     const clip = clipOf(made.settings) ?? undefined
     return { ...settings, prompt: made.settings.prompt, clip }

@@ -1,5 +1,13 @@
 import {
+  getCaptionStyle,
+  parseCaptions,
+  type CaptionLine,
+  type CaptionStyle,
+} from "@/lib/captions"
+import {
   ASPECT_RATIOS,
+  CAPTIONS_MAX_SECONDS,
+  CINEMA_MODEL,
   EDIT_CLIP_SECONDS,
   EDIT_MAX_REFERENCES,
   EDIT_MODEL,
@@ -11,6 +19,7 @@ import {
   MARKETING_DURATIONS,
   STUDIO_MODELS,
   assumedSize,
+  captionsUsd,
   getStudioModel,
   SOUNDTRACK_USD,
   SOUND_MODELS,
@@ -47,6 +56,7 @@ import {
   imagesOf,
   type StudioElement,
 } from "@/lib/mentions"
+import { MONTAGE_BRIEF_MAX, MONTAGE_LENGTHS } from "@/lib/montage"
 import { getPreset } from "@/lib/presets"
 import { parseProduct, type AdIdea, type ProductFacts } from "@/lib/product"
 import {
@@ -98,6 +108,9 @@ export const GENERATION_KINDS = [
   "image-retouch",
   "video-retouch",
   "soundtrack",
+  "captions",
+  "montage-script",
+  "montage",
   "music",
   "sound-effect",
 ] as const
@@ -361,6 +374,61 @@ export type SoundtrackSettings = {
   clip?: Clip
 }
 
+/** The editing room: a video with what is said in it written over the picture. */
+export type CaptionsSettings = {
+  kind: "captions"
+  /** The prompt of the video, so both turn up in the same search. */
+  prompt: string
+  /** File key of the video. */
+  source: string
+  /** Its length in seconds. */
+  seconds: number
+  style: CaptionStyle
+  /**
+   * What to write and when. Without it, it is heard from the video, and kept
+   * here once the generation has completed.
+   */
+  lines?: CaptionLine[]
+  /** As for a soundtrack. */
+  clip?: Clip
+}
+
+/** Marketing Studio: the script of a montage, or other openings for it. */
+export type MontageScriptSettings = {
+  kind: "montage-script"
+  /** What the member wants from the ad; may be empty. */
+  prompt: string
+  part: "all" | "openings"
+  /** How long the ad should last. */
+  seconds: number
+}
+
+/** One line of a montage as it is cut: file keys in place of its media. */
+export type CutLine = { text: string; file: string; sound: "voice" | "clip" }
+
+/**
+ * Marketing Studio: an ad cut from the shop's own clips and photos. Built from
+ * the stored montage by `buildSettings`. Makes one video for every opening in
+ * every shape.
+ */
+export type MontageSettings = {
+  kind: "montage"
+  /** The title of the montage, so a search finds it. */
+  prompt: string
+  openings: CutLine[]
+  /** What follows whichever opening. */
+  lines: CutLine[]
+  model: string
+  voice: string
+  captions: CaptionStyle | null
+  music?: { file: string; name: string; volume: number }
+  card?: { file?: string; name: string; price: string; action: string }
+  aspectRatios: AspectRatio[]
+  resolution: Resolution
+  /** About how long one video lasts; how long it does, once it is made. */
+  duration: number
+}
+
 export type MusicSettings = {
   kind: "music"
   prompt: string
@@ -394,6 +462,9 @@ export type GenerationSettings =
   | ImageRetouchSettings
   | VideoRetouchSettings
   | SoundtrackSettings
+  | CaptionsSettings
+  | MontageScriptSettings
+  | MontageSettings
   | MusicSettings
   | SoundEffectSettings
 
@@ -419,6 +490,8 @@ export type Job = {
   /** The film it was made for, and the shot of it, if any. */
   filmId: string | null
   shotId: string | null
+  /** The montage it was made for, if any. */
+  montageId: string | null
   /** The edit it was made from, if it was made from one. */
   parentId: string | null
   error?: string
@@ -510,6 +583,7 @@ export function estimateUsd(settings: GenerationSettings) {
     // A few pages of text through the same model as the direction step.
     case "storyboard":
     case "ad-ideas":
+    case "montage-script":
       return 0.01
     case "film":
       return joinUsd(settings.duration, settings.resolution)
@@ -529,6 +603,19 @@ export function estimateUsd(settings: GenerationSettings) {
       )
     case "soundtrack":
       return SOUNDTRACK_USD
+    case "captions":
+      return captionsUsd(settings.seconds, settings.lines !== undefined)
+    // The voice is recorded once, whatever number of videos it goes into.
+    case "montage": {
+      const { openings, lines, aspectRatios, duration, resolution } = settings
+      const chars = [...openings, ...lines]
+        .filter((line) => line.sound === "voice")
+        .reduce((sum, line) => sum + line.text.length, 0)
+      return (
+        chars * getSpeechModel(settings.model)!.usdPerChar +
+        openings.length * aspectRatios.length * joinUsd(duration, resolution)
+      )
+    }
     case "music":
     case "sound-effect":
       return settings.duration * SOUND_MODELS[settings.kind].usdPerSecond
@@ -577,7 +664,12 @@ export function clipOf(settings: GenerationSettings): Clip | null {
         fps: getRetouchVideoModel(settings.model)?.fps ?? 30,
       }
     case "soundtrack":
+    case "captions":
       return settings.clip ?? null
+    case "montage": {
+      const { duration, resolution } = settings
+      return { duration, resolution, fps: CINEMA_MODEL.fps }
+    }
     default:
       return null
   }
@@ -813,7 +905,19 @@ export function mapFiles(
       }
     case "image-upscale":
     case "video-upscale":
+    case "captions":
       return { ...settings, source: change(settings.source) }
+    case "montage": {
+      const cut = (line: CutLine) => ({ ...line, file: change(line.file) })
+      const { music, card } = settings
+      return {
+        ...settings,
+        openings: settings.openings.map(cut),
+        lines: settings.lines.map(cut),
+        music: music && { ...music, file: change(music.file) },
+        card: card && { ...card, file: optional(card.file) },
+      }
+    }
     case "film":
       return { ...settings, clips: settings.clips.map(change) }
     case "ad-ideas":
@@ -846,6 +950,7 @@ export function mapFiles(
     case "music":
     case "sound-effect":
     case "storyboard":
+    case "montage-script":
       return settings
   }
 }
@@ -893,7 +998,7 @@ export function isEditable(seconds: unknown): seconds is number {
  * Validates an untrusted request body. Returns null when it is malformed.
  * Every file it points at must pass `owns`, so one organization cannot
  * reference another's. Upscales are not taken here: see `upscaleSettings`.
- * Nor are joined films: see `joinTakes`.
+ * Nor are joined films and montages: see `joinTakes` and `buildSettings`.
  * Neither is what the prompt calls with @: see `callElements`.
  */
 export function parseGenerationSettings(
@@ -1250,6 +1355,40 @@ export function parseGenerationSettings(
       }
     }
 
+    case "captions": {
+      const source = file(input.source, /\.(mp4|mov)$/)
+      const style = getCaptionStyle(input.style)?.id
+      const lines =
+        input.lines === undefined ? undefined : parseCaptions(input.lines)
+      const { seconds } = input
+      if (!source || !style || lines === null) return null
+      if (!within(seconds, 0.1, CAPTIONS_MAX_SECONDS)) return null
+      return {
+        kind: "captions",
+        prompt: "",
+        source,
+        seconds,
+        style,
+        ...(lines && { lines }),
+      }
+    }
+
+    // Whatever it is written for is read from the montage.
+    case "montage-script": {
+      const prompt = text(input.prompt, MONTAGE_BRIEF_MAX)
+      const { part, seconds } = input
+      if (prompt === null || (part !== "all" && part !== "openings"))
+        return null
+      if (!(MONTAGE_LENGTHS as readonly unknown[]).includes(seconds))
+        return null
+      return {
+        kind: "montage-script",
+        prompt,
+        part,
+        seconds: seconds as number,
+      }
+    }
+
     case "music":
     case "sound-effect": {
       const { durations, maxChars } = SOUND_MODELS[input.kind]
@@ -1305,6 +1444,9 @@ export const TASK_IDS = {
   "image-retouch": "retouch-image",
   "video-retouch": "retouch-video",
   soundtrack: "mix-sound",
+  captions: "write-captions",
+  "montage-script": "montage-script",
+  montage: "cut-montage",
   music: "generate-sound",
   "sound-effect": "generate-sound",
 } as const satisfies Record<GenerationKind, string>

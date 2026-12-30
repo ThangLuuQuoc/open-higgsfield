@@ -1,7 +1,7 @@
 import { isUuid } from "@/lib/db"
 import { parseFilm } from "@/lib/film"
 import { deleteFilm, getFilm, saveFilm } from "@/lib/films"
-import { listFilmJobs } from "@/lib/generations"
+import { listJobsFor } from "@/lib/generations"
 import { requireMember } from "@/lib/server/session"
 
 function gone() {
@@ -19,7 +19,7 @@ export async function GET(
   const { id } = await params
   if (!isUuid(id)) return gone()
   // The jobs first: a run that ended in between has then changed the film too.
-  const jobs = await listFilmJobs(member.orgId, member.userId, id)
+  const jobs = await listJobsFor(member.orgId, member.userId, "filmId", id)
   const film = await getFilm(member.orgId, id)
   return film ? Response.json({ film, jobs }) : gone()
 }

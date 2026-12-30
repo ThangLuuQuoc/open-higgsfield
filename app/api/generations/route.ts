@@ -21,6 +21,7 @@ import {
 import { getDb, schema } from "@/lib/db"
 import { ElementError } from "@/lib/elements"
 import { FilmError } from "@/lib/films"
+import { MontageError } from "@/lib/montages"
 import {
   GENERATION_KINDS,
   creditCost,
@@ -76,6 +77,12 @@ function describe(settings: GenerationSettings) {
     }
     case "soundtrack":
       return "Video edit · Add sound"
+    case "captions":
+      return "Video edit · Captions"
+    case "montage-script":
+      return "Marketing Studio · Montage script"
+    case "montage":
+      return "Marketing Studio · Montage"
     case "music":
       return `Music · ${SOUND_MODELS.music.name}`
     case "sound-effect":
@@ -116,7 +123,9 @@ export async function POST(request: Request) {
         ? "elements"
         : error instanceof FilmError
           ? "film"
-          : null
+          : error instanceof MontageError
+            ? "montage"
+            : null
     if (!code) throw error
     const { message } = error as Error
     return Response.json({ error: message, code }, { status: 409 })

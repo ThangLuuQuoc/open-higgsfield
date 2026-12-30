@@ -72,6 +72,11 @@ function elementPrefix(orgId: string) {
   return `elements/${orgId}/`
 }
 
+/** Where the clips, photos and music of a montage live. */
+export function montagePrefix({ id, orgId }: { id: string; orgId: string }) {
+  return `montages/${orgId}/${id}/`
+}
+
 /** Whether a generation's own folder in the bucket holds this file. */
 export function belongsTo(
   generation: { id: string; orgId: string },
@@ -82,14 +87,15 @@ export function belongsTo(
 
 /**
  * Whether a file is the organization's: one it uploaded, or one of its
- * generations' or elements'. Requests may only point at these.
+ * generations', elements' or montages'. Requests may only point at these.
  */
 export function ownsKey(orgId: string, key: string) {
   return (
     !key.includes("..") &&
     (key.startsWith(uploadPrefix(orgId)) ||
       key.startsWith(`generations/${orgId}/`) ||
-      key.startsWith(elementPrefix(orgId)))
+      key.startsWith(elementPrefix(orgId)) ||
+      key.startsWith(`montages/${orgId}/`))
   )
 }
 
@@ -150,6 +156,14 @@ export function copyElementImage(
 ) {
   const name = `${element.id}/${crypto.randomUUID()}`
   return copyFile(key, `${elementPrefix(element.orgId)}${name}`)
+}
+
+/** Gives a montage its own copy of a file it is cut from. */
+export function copyMontageFile(
+  key: string,
+  montage: { id: string; orgId: string }
+) {
+  return copyFile(key, `${montagePrefix(montage)}${crypto.randomUUID()}`)
 }
 
 export async function putObject(key: string, body: Uint8Array, contentType: string) {

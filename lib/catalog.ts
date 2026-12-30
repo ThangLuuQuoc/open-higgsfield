@@ -709,6 +709,9 @@ export const SPEECH_MODELS: readonly SpeechModel[] = [
   },
 ]
 
+/** What a montage opens with: the cheaper one while developing. */
+export const DEFAULT_SPEECH_MODEL = SPEECH_MODELS[developing ? 1 : 0].id
+
 export function getSpeechModel(id: string) {
   return SPEECH_MODELS.find((model) => model.id === id)
 }
@@ -736,6 +739,23 @@ export const SOUND_MODELS = {
 
 /** Laying sound under a video takes a machine for a minute, not a model. */
 export const SOUNDTRACK_USD = 0.01
+
+/** Writes down what is said in a video, and when. */
+export const TRANSCRIBE_MODEL = {
+  id: "elevenlabs/scribe-v2",
+  name: "Scribe v2",
+  usdPerSecond: 0.0000556,
+}
+/** The longest video that gets captions, in seconds. */
+export const CAPTIONS_MAX_SECONDS = 600
+
+/** Provider and machine cost of writing captions on a video. */
+export function captionsUsd(seconds: number, known: boolean) {
+  return (
+    joinUsd(seconds, "1080p") +
+    (known ? 0 : seconds * TRANSCRIBE_MODEL.usdPerSecond)
+  )
+}
 
 export type Voice = {
   /** ElevenLabs voice id. */

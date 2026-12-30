@@ -14,12 +14,13 @@ Cập nhật 2026-12-30. File này để mở dự án ở máy khác là làm t
 | 5. Phòng chỉnh sửa và âm thanh | Đổi người, đổi bối cảnh, chỉnh sáng, vẽ vùng cần sửa, đổi khung hình; nhạc và hiệu ứng | Đã xong |
 | 6. Ứng dụng một chạm | Mẫu hiệu ứng làm sẵn, link chia sẻ | Đã xong |
 | 7A. Product Studio | Người mẫu có sẵn, chụp sản phẩm, mặc thử đồ, người cầm sản phẩm rồi nói | Đã xong |
+| 7B. Montage và phụ đề | Ghép clip, ảnh của shop thành quảng cáo có lời đọc, phụ đề, nhạc và thẻ kết; phụ đề cho video bất kỳ | Đã xong |
 
 Để sau: Canvas, trợ lý tự động, thanh toán online (hiện super-admin đặt gói cho từng tổ chức).
 
 Không làm: nhân bản giọng nói và huấn luyện khuôn mặt, vì AI Gateway không có và dự án không dùng SDK riêng của nhà cung cấp.
 
-**Cách làm:** mỗi lần một giai đoạn, hỏi trước khi bắt đầu giai đoạn mới. AGENTS.md yêu cầu thiết kế trên Paper trước khi làm giao diện. Giai đoạn 1 đến 5 và 7A được phép dựng thẳng bằng shadcn, giai đoạn mới cần hỏi lại.
+**Cách làm:** mỗi lần một giai đoạn, hỏi trước khi bắt đầu giai đoạn mới. AGENTS.md yêu cầu thiết kế trên Paper trước khi làm giao diện. Giai đoạn 1 đến 5, 7A và 7B được phép dựng thẳng bằng shadcn, giai đoạn mới cần hỏi lại.
 
 ## Chưa kiểm chứng
 
@@ -38,6 +39,7 @@ Các điểm cần nhớ hoặc còn phải xem:
 - **Sửa video** (Seedance 2.5 và 2.6 Flash): bản Flash chạy được, clip 4 giây ở 480p hết khoảng 0,20 USD, đúng mức app tính. Model chỉ nhận clip qua link trên Internet, chỉ nhận `duration: -1` và luôn giữ khung của clip gốc.
 - **Nhạc và hiệu ứng** (ElevenLabs): chưa rõ mô tả được dài bao nhiêu, đang chặn ở 2.000 và 450 ký tự.
 - **Product Studio**: cả ba chế độ mới chạy với Seedream 5.5. Seedream đóng dấu "AI generated" ở góc ảnh. Người cầm sản phẩm rồi nói đã chạy với Grok Imagine 1.5 Lite, chưa có ai nghe lại giọng tiếng Việt. Bao bì nhiều chữ tiếng Việt giữ đúng từng chữ ở mặt trước, nhưng model tự bịa chữ nhỏ ở mặt bên không có trong ảnh. Túi đạt. Ảnh có nhiều món (người khác đang đeo kính và mặc áo) thì phải ghi rõ món nào, ví dụ "chỉ lấy cặp kính": để trống thì model lấy nhầm áo, ghi rõ thì lấy đúng kính. Lời dặn không bịa chữ ở mặt bên bao bì và chụp túi gần hơn chưa chạy lại. Chưa thử giày.
+- **Montage và phụ đề**: đã chạy thật với Eleven v4 Turbo và Scribe v2 ở 480p, trên một clip nói và ba ảnh: viết kịch bản, viết thêm hai mở đầu, dựng 9 video (3 mở đầu, 3 khung hình) trong 30 giây, ghi phụ đề bốn lần, hết tổng cộng khoảng 0,02 USD. Kịch bản tiếng Việt đọc được nhưng câu kết còn chung chung. Lời đọc được máy nghe lại đúng từng chữ, chưa có người nghe lại. Chưa thử: 720p trở lên, clip quay ngang bằng điện thoại, video dài vài phút, chạy trên máy của Trigger.dev.
 - **Giá Seedream 5.5**: ngoài 0,035 USD mỗi ảnh còn khoảng 0,008 USD cho mỗi ảnh đưa vào. Bảng giá của Gateway không ghi khoản này, con số suy ra từ số dư và khớp cả ba lần đo. Seedream 4.5 có thể cũng vậy, chưa đo.
 - **Đọc link sản phẩm**: đã đọc được trang thật của vài cửa hàng. Shopee không đọc được vì trang chỉ hiện nội dung trong trình duyệt; khi đó phải tự thêm ảnh và mô tả.
 
@@ -45,6 +47,7 @@ Các điểm cần nhớ hoặc còn phải xem:
 
 - **Phim:** khung hình đầu cho từng cảnh, nối tiếp từ khung cuối của cảnh trước, ảnh xem trước cho từng cảnh, hiệu ứng chuyển cảnh, chèn clip từ ngoài phim.
 - **Product Studio:** đọc ảnh chụp màn hình Shopee hoặc TikTok để lấy sản phẩm; đổi trang phục cho clip có sẵn.
+- **Montage:** tự hạ nhạc khi có giọng nói, chọn đoạn nào của clip dài, hiệu ứng chuyển cảnh, phông chữ và logo của shop, lịch sử nhiều bản kịch bản.
 - **Marketing:** làm lại theo một quảng cáo mẫu, đọc trang chỉ hiện nội dung bằng JavaScript.
 - **Đổi khung video:** ghép nền mờ bằng FFmpeg, miễn phí. Đã thử nhờ Seedance vẽ tiếp phần ngoài khung ba lần, không lần nào kín khung.
 - **Phòng chỉnh sửa:** tô vùng trên video (chưa thấy model nào trên Gateway nhận), tẩy bớt nét cọ (hiện có hoàn tác và xoá hết), so sánh hai phiên bản cạnh nhau.
@@ -62,15 +65,22 @@ Các điểm cần nhớ hoặc còn phải xem:
 - **Hai bước cho người cầm sản phẩm:** duyệt ảnh trước, rồi bấm **Make it talk** để sang Lipsync Studio với ảnh, lời thoại và độ dài điền sẵn. Ảnh của hai chế độ kia có **Make a video ad**.
 - **Tránh model từ chối ảnh người:** model có `refusesPeople` trong `lib/catalog.ts` (Seedance). Chọn người trong Marketing Studio thì tự đổi sang Wan 3.0.
 
+## Giai đoạn 7B: đã hoàn thành
+
+- **Montage (`/studios/marketing/montage`):** thêm clip và ảnh (tải lên, lấy từ thư viện hoặc đọc từ link sản phẩm), AI xem chúng rồi viết kịch bản, mỗi câu gắn với một clip hoặc ảnh. Sửa xong mới trả tiền dựng. Clip có người nói thì giữ được tiếng gốc. Mỗi montage được lưu trong bảng `montages` (migration `0009`) và dựng lại được nhiều lần.
+- **Nhiều mở đầu và ba khung hình:** tối đa 3 mở đầu, mỗi khung 9:16, 1:1, 16:9 ra một video riêng, chỉ tốn thêm lời đọc của câu mở đầu và thời gian ghép.
+- **Thẻ kết:** 2,5 giây cuối có ảnh, tên, giá và lời kêu gọi, ghép bằng FFmpeg.
+- **Phụ đề cho video bất kỳ (`/edit?tool=captions`):** nghe video rồi ghi chữ theo ba kiểu. Sửa chữ hoặc đổi kiểu rồi ghi lại thì không phải nghe lại.
+
 ## Chạy tiếp ở máy khác
 
-1. Clone repo, dùng Node 22, chạy `npm ci`. Giai đoạn 1 đến 6 và 7A đã ở trên `main`.
+1. Clone repo, dùng Node 22, chạy `npm ci`. Giai đoạn 1 đến 7B đã ở trên `main`.
 2. Chạy auth-platform bên cạnh. Bản đó phải có ứng dụng `open-studio` (lệnh `seed:open-studio`); thiếu phần này thì không đăng nhập vào OpenStudio được.
 3. Tạo `.env.local` theo README. File này không nằm trong git, nên phải điền lại khoá ở máy mới.
 4. Đổi `project` trong `trigger.config.ts` sang dự án Trigger.dev của bạn. Giá trị hiện tại là dự án thử nghiệm của máy đang phát triển.
 5. Kho lưu tệp phải truy cập được từ Internet, vì nhà cung cấp model tải ảnh tham chiếu từ đó.
-6. Chạy `npm run db:migrate` rồi `npm run dev`. Database cũ cần thêm các migration từ `0003` đến `0008`. Muốn có database và kho tệp ngay trên máy thì điền `LOCAL_DB_PASSWORD` cùng các biến `AWS_*` vào `.env.local`, rồi chạy `docker compose -f docker-compose.dev.yml --env-file .env.local up -d`.
-7. Cài FFmpeg nếu muốn ghép phim hoặc lồng âm thanh trên máy.
+6. Chạy `npm run db:migrate` rồi `npm run dev`. Database cũ cần thêm các migration từ `0003` đến `0009`. Muốn có database và kho tệp ngay trên máy thì điền `LOCAL_DB_PASSWORD` cùng các biến `AWS_*` vào `.env.local`, rồi chạy `docker compose -f docker-compose.dev.yml --env-file .env.local up -d`.
+7. Cài FFmpeg (có libass) nếu muốn ghép phim, dựng montage, ghi phụ đề hoặc lồng âm thanh trên máy.
 8. **Test tạo video text-to-video qua Google Flow (AutoVeo ACP Bridge — 1 tab, 1 tài khoản):** chỉ dùng thử nghiệm cá nhân (không thay thế Giai đoạn 0 với AI Gateway / Seedance, và chỉ hỗ trợ tạo video từ chữ; các yêu cầu kèm ảnh/frame/Lipsync/sửa video sẽ bị từ chối và hoàn credit ngay). Thêm vào `.env.local`:
    ```dotenv
    VIDEO_PROVIDER=autoveo

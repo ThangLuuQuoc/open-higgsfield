@@ -6,14 +6,14 @@ import { promisify } from "node:util"
 
 import { CINEMA_MODEL } from "@/lib/catalog"
 
-const run = promisify(execFile)
+export const run = promisify(execFile)
 
 /** Set by the build extension once deployed; the machine's own in development. */
-const FFMPEG = process.env.FFMPEG_PATH ?? "ffmpeg"
+export const FFMPEG = process.env.FFMPEG_PATH ?? "ffmpeg"
 const FFPROBE = process.env.FFPROBE_PATH ?? "ffprobe"
 
-const FPS = CINEMA_MODEL.fps
-const SAMPLE_RATE = 48000
+export const FPS = CINEMA_MODEL.fps
+export const SAMPLE_RATE = 48000
 
 type Size = { width: number; height: number }
 export type Clip = Size & {
@@ -31,6 +31,7 @@ type Stream = Partial<Size> & {
   codec_name: string
   duration?: string
   channels?: number
+  side_data_list?: { rotation?: number }[]
 }
 
 /** Gives the work a folder of its own on this machine, and clears it after. */
@@ -48,7 +49,10 @@ export async function inFolder<Result>(
 async function probe(path: string) {
   const { stdout } = await run(FFPROBE, [
     ...["-v", "error", "-of", "json"],
-    ...["-show_entries", "stream=codec_type,codec_name,width,height,duration,channels"],
+    ...[
+      "-show_entries",
+      "stream=codec_type,codec_name,width,height,duration,channels:stream_side_data=rotation",
+    ],
     ...["-show_entries", "format=duration"],
     path,
   ]).catch(() => ({ stdout: "{}" }))
@@ -69,15 +73,23 @@ export async function readClip(path: string): Promise<Clip | null> {
   const frames = Math.round(seconds * FPS)
   if (!picture?.width || !picture.height || !(frames > 0)) return null
 
-  const { width, height, codec_name: codec } = picture
+  const { codec_name: codec, side_data_list: notes = [] } = picture
+  // A phone stores an upright clip on its side, with a note to turn it.
+  const turned = notes.some(
+    ({ rotation = 0 }) => Math.abs(rotation) % 180 === 90
+  )
+  const [width, height] = turned
+    ? [picture.height, picture.width]
+    : [picture.width, picture.height]
   const mono = sound?.channels === 1
   return { path, width, height, frames, seconds, codec, hasSound: !!sound, mono }
 }
 
 /** What there is to hear in a file, or null when there is nothing. */
 export async function readSound(path: string) {
-  const { sound } = await probe(path)
-  return sound ? { path, mono: sound.channels === 1 } : null
+  const { sound, format } = await probe(path)
+  const seconds = Number(sound?.duration ?? format?.duration) || 0
+  return sound ? { path, mono: sound.channels === 1, seconds } : null
 }
 
 /** The size most of the film was made in; the first shot decides a tie. */
@@ -101,6 +113,17 @@ function fit(clip: Size, { width, height }: Size) {
     : `scale=${width}:${height}:force_original_aspect_ratio=decrease:out_color_matrix=bt709:out_range=tv,pad=${width}:${height}:-1:-1`
 }
 
+/** Filters that set a picture whole in a frame, on itself out of focus. */
+export function surround({ width, height }: Size) {
+  return [
+    "split[front][back]",
+    // Blurred while it is small, which looks the same and takes far less.
+    `[back]scale=${width / 2}:${height / 2}:force_original_aspect_ratio=increase,crop=${width / 2}:${height / 2},scale=iw/4:ih/4,gblur=sigma=${Math.min(width, height) / 160},scale=${width}:${height}:flags=bicubic[around]`,
+    `[front]scale=${width}:${height}:force_original_aspect_ratio=decrease[whole]`,
+    "[around][whole]overlay=(W-w)/2:(H-h)/2,setsar=1",
+  ].join(";")
+}
+
 /**
  * Sets a clip whole in a frame of another shape. Around it is the clip again,
  * larger and out of focus.
@@ -114,13 +137,7 @@ export async function setInFrame(
   await run(FFMPEG, [
     ...["-v", "error", "-y", "-i", clip.path],
     "-filter_complex",
-    [
-      "[0:v:0]split[front][back]",
-      // Blurred while it is small, which looks the same and takes far less.
-      `[back]scale=${width / 2}:${height / 2}:force_original_aspect_ratio=increase,crop=${width / 2}:${height / 2},scale=iw/4:ih/4,gblur=sigma=${Math.min(width, height) / 160},scale=${width}:${height}:flags=bicubic[around]`,
-      `[front]scale=${width}:${height}:force_original_aspect_ratio=decrease[whole]`,
-      "[around][whole]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[picture]",
-    ].join(";"),
+    `[0:v:0]${surround({ width, height })},format=yuv420p[picture]`,
     ...["-map", "[picture]", "-map", "0:a:0?"],
     ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"],
     ...["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"],

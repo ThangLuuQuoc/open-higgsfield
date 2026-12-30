@@ -57,8 +57,16 @@ All data is test data. No backwards compatibility is needed, and database migrat
 - Splitting a script (`storyboard`) and joining the takes (`film`) are generations as well, for the charge, the refund and the live progress. A `storyboard` has no files and is kept out of the library (`LIBRARY_KINDS`).
 - What is joined, how long it is and what it costs is read from the stored takes (`joinTakes` in `lib/films.ts`), never from the request.
 - `version` guards a film: a save over an older version is refused (409) and the screen shows what is stored. Anything that writes to a film raises it.
-- `lib/film-store.ts` holds the film on screen and saves it by itself. Change it through `editFilm`, `editLook` or `editShot`.
+- `lib/film-store.ts` holds the film on screen and saves it by itself, as every document does that is made with `createDocumentStore` (`lib/document-store.ts`; the screens around one are in `components/studios/documents.tsx`). Change it through `editFilm`, `editLook` or `editShot`.
 - Clips differ in size, frame rate and sound, so each is brought to one format before they are joined (`src/trigger/ffmpeg.ts`). FFmpeg comes from the build extension in `trigger.config.ts`; locally it is the one on the `PATH`.
+
+## Montages and captions
+
+- A montage (`montages` table, `lib/montage.ts`) holds a shop's clips and photos, the script, other openings to try, the end card and the look. It is saved like a film, with a `version`. Unlike a film it keeps copies of its files, under `montages/{org}/{id}/` (`addMontageFiles` in `lib/montages.ts`): what a browser adds goes through there first.
+- `montage-script` writes lines into the montage and has no files. `montage` builds the videos: its settings are made from the saved montage (`buildSettings`), never from the request.
+- One build gives a video for each opening in each shape, the shapes in order and the openings within them; `outputName` says which is which. Scenes two videos share are cut once (`cutAds` in `src/trigger/cut-ad.ts`).
+- Captions are written by FFmpeg from an ASS file (`src/trigger/subtitles.ts`), in the font in `assets/fonts`, which `trigger.config.ts` ships with the tasks. How words are put into lines is decided in one place, `groupWords` in `lib/captions.ts`.
+- The `captions` tool of the editing room keeps what was heard in its settings. With `lines` given, `write-captions` does not listen again, and always writes on the video without captions (`source`).
 
 ## Products from a link
 
@@ -71,7 +79,7 @@ All data is test data. No backwards compatibility is needed, and database migrat
 ## The editing room and sound
 
 - `/edit` (`components/edit/`) shows one file and its tools. The address says which (`editPath` in `lib/retouch.ts`), so any screen can link to it; what a tool was told waits in `openDraft`, as for every form. The tools, the lights and the limits are in `lib/retouch.ts`, the models in `lib/catalog.ts`.
-- Three kinds: `image-retouch`, `video-retouch` and `soundtrack`. The older `video-edit` (motion transfer) keeps its own page.
+- Four kinds: `image-retouch`, `video-retouch`, `soundtrack` and `captions` (see above). The older `video-edit` (motion transfer) keeps its own page.
 - Anything made from one file has a `source`, and with it an `origin` (the file its line of edits began with) and a `parentId` (the edit it was made from). `lineOf` in `lib/generations.ts` works both out from the stored file, never from the request. `GET /api/edits` lists a line, and `useVersions` follows it.
 - Two ways to change an image. A model that redraws the whole picture (`drawImages`) swaps a person, a background or the light. A model that fills a mask (`src/trigger/fill.ts`) edits an area or the room around a picture: only the filled part is taken from its answer and put over the original at full size, so the rest stays as it was, to the pixel. It needs a description of what will be there, not an order, so a director writes one first.
 - A mask is a PNG, white where to change. It is painted as numbers (`lib/mask.ts`) and only becomes a file when Generate is pressed (`prepare` on `GenerateButton`).

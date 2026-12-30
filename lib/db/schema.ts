@@ -14,6 +14,13 @@ import {
 import type { FilmLook, FilmShot } from "@/lib/film"
 import type { GenerationKind, GenerationSettings } from "@/lib/generation"
 import type { ElementType } from "@/lib/mentions"
+import type {
+  MontageCard,
+  MontageLine,
+  MontageLook,
+  MontageMedia,
+} from "@/lib/montage"
+import type { ProductFacts } from "@/lib/product"
 import type { PlanId } from "@/lib/plans"
 
 /** One stored result of a generation: where it lives in the bucket. */
@@ -99,6 +106,40 @@ export const films = pgTable(
   (table) => [index("films_org_updated_idx").on(table.orgId, table.updatedAt)]
 )
 
+/**
+ * An ad cut from the shop's own clips and photos: the media, the script and
+ * how it is put together. The videos built from it are generations that point
+ * here. Every member sees the same ones.
+ */
+export const montages = pgTable(
+  "montages",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: text().notNull(),
+    title: text().notNull(),
+    brief: text().notNull(),
+    /** What the product's page says, when it came from a link. */
+    product: jsonb().$type<ProductFacts>(),
+    /** Its own copies of the files; deleted with it. */
+    media: jsonb().$type<MontageMedia[]>().notNull(),
+    /** The script, in order. The first line is the opening. */
+    lines: jsonb().$type<MontageLine[]>().notNull(),
+    /** Other openings to try against the first. */
+    openings: jsonb().$type<MontageLine[]>().notNull(),
+    card: jsonb().$type<MontageCard>().notNull(),
+    look: jsonb().$type<MontageLook>().notNull(),
+    /** Goes up with every save; saving over a newer one is refused. */
+    version: integer().notNull().default(1),
+    /** The member who made it. */
+    createdBy: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("montages_org_updated_idx").on(table.orgId, table.updatedAt),
+  ]
+)
+
 /** One generation an organization asked for, from request to stored files. */
 export const generations = pgTable(
   "generations",
@@ -127,6 +168,8 @@ export const generations = pgTable(
     filmId: uuid().references(() => films.id, { onDelete: "set null" }),
     /** Which shot of that film it is a take of. */
     shotId: uuid(),
+    /** The montage it was made for; deleting the montage keeps it. */
+    montageId: uuid().references(() => montages.id, { onDelete: "set null" }),
     /**
      * For something made out of one file: the key of the file its line of edits
      * began with, which may be gone by now…
@@ -156,6 +199,7 @@ export const generations = pgTable(
     ),
     index("generations_folder_idx").on(table.folderId),
     index("generations_film_idx").on(table.filmId),
+    index("generations_montage_idx").on(table.montageId),
     index("generations_origin_idx").on(table.orgId, table.origin),
   ]
 )

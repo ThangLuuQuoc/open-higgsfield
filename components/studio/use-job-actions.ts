@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation"
 import {
   AudioLinesIcon,
+  CaptionsIcon,
   ClapperboardIcon,
   FilmIcon,
   ImagePlusIcon,
@@ -11,6 +12,7 @@ import {
   RefreshCwIcon,
   ReplaceIcon,
   ScissorsIcon,
+  ScissorsLineDashedIcon,
   SpeechIcon,
   VideoIcon,
   type LucideIcon,
@@ -35,7 +37,13 @@ import {
 import { FILMS_PATH } from "@/lib/film"
 import { clipOf, isEditable, upscaleSettings, type Job } from "@/lib/generation"
 import { mediaOf } from "@/lib/media"
-import { SOUND_TOOL, editPath, type EditTool } from "@/lib/retouch"
+import { MONTAGE_PATH } from "@/lib/montage"
+import {
+  CAPTIONS_TOOL,
+  SOUND_TOOL,
+  editPath,
+  type EditTool,
+} from "@/lib/retouch"
 import { trackOf } from "@/lib/soundtrack"
 import { lipsyncMaxChars } from "@/lib/studios"
 
@@ -172,6 +180,11 @@ export function useJobActions(job: Job, index = 0) {
         label: SOUND_TOOL.name,
         icon: AudioLinesIcon,
         run: edit(file, SOUND_TOOL.id),
+      },
+      {
+        label: CAPTIONS_TOOL.name,
+        icon: CaptionsIcon,
+        run: edit(file, CAPTIONS_TOOL.id),
       }
     )
     const clip = clipOf(settings)
@@ -193,6 +206,13 @@ export function useJobActions(job: Job, index = 0) {
     })
   }
 
+  if (job.montageId) {
+    uses.push({
+      label: "Open montage",
+      icon: ScissorsLineDashedIcon,
+      run: () => router.push(`${MONTAGE_PATH}/${job.montageId}`),
+    })
+  }
   if (job.filmId) {
     uses.push({
       label: "Open its film",

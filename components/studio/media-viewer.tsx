@@ -52,6 +52,7 @@ import { moveJob, useFolders } from "@/lib/folder-store"
 import type { Job } from "@/lib/generation"
 import { removeJob } from "@/lib/jobs"
 import { mediaOf } from "@/lib/media"
+import { outputName } from "@/lib/montage"
 import { cn } from "@/lib/utils"
 
 function parseRatio(ratio: string) {
@@ -242,6 +243,11 @@ export function MediaViewer({ job, index, onIndexChange }: MediaViewerProps) {
   const count = job.outputs.length
   const output = index === null ? undefined : job.outputs[index]
   const isImage = mediaOf(job.settings.kind) === "image"
+  const noun = isImage ? "image" : "video"
+  const name =
+    job.settings.kind === "montage" && index !== null
+      ? outputName(job.settings, index)
+      : null
   const shown =
     output && measured?.url === output.url ? measured.ratio : parseRatio(ratio)
 
@@ -267,11 +273,11 @@ export function MediaViewer({ job, index, onIndexChange }: MediaViewerProps) {
         {output && (
           <>
             <div className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center gap-4 p-4 max-lg:pt-16 lg:px-10">
-              {isImage && count > 1 && (
+              {count > 1 && (
                 <Button
                   variant="secondary"
                   size="icon-lg"
-                  aria-label="Previous image"
+                  aria-label={`Previous ${noun}`}
                   onClick={() => step(-1)}
                   className={cn(stepClass, "max-lg:left-6")}
                 >
@@ -303,6 +309,7 @@ export function MediaViewer({ job, index, onIndexChange }: MediaViewerProps) {
                     />
                   ) : (
                     <VideoPlayer
+                      key={output.url}
                       src={output.url}
                       label={job.settings.prompt || title}
                       autoPlay
@@ -316,21 +323,22 @@ export function MediaViewer({ job, index, onIndexChange }: MediaViewerProps) {
                     />
                   )}
                 </div>
-                {isImage && count > 1 && (
+                {count > 1 && (
                   <p
                     aria-live="polite"
                     className="flex h-6.5 shrink-0 items-center rounded-full bg-secondary px-2.5 text-xs font-semibold tabular-nums"
                   >
                     {index! + 1} / {count}
+                    {name && ` · ${name}`}
                   </p>
                 )}
               </div>
 
-              {isImage && count > 1 && (
+              {count > 1 && (
                 <Button
                   variant="secondary"
                   size="icon-lg"
-                  aria-label="Next image"
+                  aria-label={`Next ${noun}`}
                   onClick={() => step(1)}
                   className={cn(stepClass, "max-lg:right-6")}
                 >

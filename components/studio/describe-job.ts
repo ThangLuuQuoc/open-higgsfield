@@ -11,8 +11,9 @@ import {
   getVoice,
 } from "@/lib/catalog"
 import { editDuration, elementsOf, type Job } from "@/lib/generation"
+import { getCaptionStyle } from "@/lib/captions"
 import { getPreset } from "@/lib/presets"
-import { LIGHTS, RETOUCH_TOOLS, SOUND_TOOL } from "@/lib/retouch"
+import { CAPTIONS_TOOL, LIGHTS, RETOUCH_TOOLS, SOUND_TOOL } from "@/lib/retouch"
 import { PRODUCT_SCENES, findChoice, getProductMode } from "@/lib/studios"
 import { describeStudioJob, isStudioSettings } from "@/lib/studio-jobs"
 
@@ -128,13 +129,59 @@ export function describeJob(job: Job) {
       ],
     }
   }
-  if (settings.kind === "storyboard" || settings.kind === "ad-ideas") {
-    const title = settings.kind === "storyboard" ? "Storyboard" : "Ad scripts"
+  if (
+    settings.kind === "storyboard" ||
+    settings.kind === "ad-ideas" ||
+    settings.kind === "montage-script"
+  ) {
+    const title =
+      settings.kind === "storyboard"
+        ? "Storyboard"
+        : settings.kind === "ad-ideas"
+          ? "Ad scripts"
+          : "Montage script"
     return {
       title,
       type: title,
       ratio: "16:9",
       details: [created],
+    }
+  }
+  if (settings.kind === "montage") {
+    const { prompt, aspectRatios, openings, captions, music } = settings
+    return {
+      title: prompt,
+      type: "Montage",
+      ratio: aspectRatios[0],
+      details: [
+        { label: "Shapes", value: aspectRatios.join(", ") },
+        ...(openings.length > 1
+          ? [{ label: "Openings", value: String(openings.length) }]
+          : []),
+        {
+          label: "Voice",
+          value: getVoice(settings.voice)?.name ?? "Voiceover",
+        },
+        { label: "Captions", value: getCaptionStyle(captions)?.name ?? "None" },
+        ...(music ? [{ label: "Music", value: music.name }] : []),
+        { label: "Duration", value: `${settings.duration}s` },
+        { label: "Resolution", value: settings.resolution },
+        created,
+      ],
+    }
+  }
+  if (settings.kind === "captions") {
+    return {
+      title: CAPTIONS_TOOL.name,
+      type: "Video with captions",
+      ratio: "16:9",
+      details: [
+        {
+          label: "Style",
+          value: getCaptionStyle(settings.style)?.name ?? settings.style,
+        },
+        created,
+      ],
     }
   }
   if (settings.kind === "audio") {

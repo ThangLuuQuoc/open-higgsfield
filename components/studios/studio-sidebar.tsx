@@ -10,6 +10,7 @@ import {
   FolderIcon,
   HouseIcon,
   MegaphoneIcon,
+  ScissorsLineDashedIcon,
   ShoppingBagIcon,
   SpeechIcon,
   type LucideIcon,
@@ -26,6 +27,7 @@ import {
 } from "@/components/ui/select"
 import { FILMS_PATH } from "@/lib/film"
 import { useJobs } from "@/lib/jobs"
+import { MONTAGE_PATH } from "@/lib/montage"
 import { STUDIOS, type StudioSlug } from "@/lib/studios"
 import { cn } from "@/lib/utils"
 
@@ -98,6 +100,15 @@ function Sidebar({ slug }: { slug: StudioSlug }) {
             <NavLink href={FILMS_PATH} className={itemClass}>
               <FilmIcon aria-hidden="true" className="size-4 shrink-0" />
               Films
+            </NavLink>
+          )}
+          {slug === "marketing" && (
+            <NavLink href={MONTAGE_PATH} className={itemClass}>
+              <ScissorsLineDashedIcon
+                aria-hidden="true"
+                className="size-4 shrink-0"
+              />
+              Montage
             </NavLink>
           )}
           <NavLink href={`${home}/generations`} className={itemClass}>

@@ -63,6 +63,19 @@ function describe({ settings }: Job) {
       ],
     }
   }
+  if (settings.kind === "montage") {
+    const { aspectRatios, openings, duration, resolution, prompt } = settings
+    const count = aspectRatios.length * openings.length
+    return {
+      title: prompt,
+      specs: [
+        ...(count > 1 ? [`${count} videos`] : []),
+        `${duration}s`,
+        resolution,
+        aspectRatios.join(", "),
+      ],
+    }
+  }
   return isStudioSettings(settings)
     ? describeStudioJob(settings)
     : { title: "", specs: [] }

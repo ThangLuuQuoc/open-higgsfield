@@ -53,6 +53,7 @@ import { useFolders } from "@/lib/folder-store"
 import type { Job } from "@/lib/generation"
 import { useLibrary, type LibraryView } from "@/lib/library"
 import { mediaOf, type Folder, type Media } from "@/lib/media"
+import { outputName } from "@/lib/montage"
 import { cn } from "@/lib/utils"
 
 const SEARCH_DELAY_MS = 300
@@ -71,7 +72,13 @@ const tileClass =
 function MediaTile({ job, index }: { job: Job; index: number }) {
   const [viewing, setViewing] = useState<number | null>(null)
   const { title, type } = describeJob(job)
+  const { settings } = job
   const { url } = job.outputs[index]
+  // A montage makes one video for each opening in each shape.
+  const line =
+    settings.kind === "montage"
+      ? outputName(settings, index)
+      : settings.prompt || type
 
   return (
     <li className={cn(tileClass, "bg-black")}>
@@ -114,9 +121,7 @@ function MediaTile({ job, index }: { job: Job; index: number }) {
           )}
         >
           <span className="truncate text-[13px]/4 font-semibold">{title}</span>
-          <span className="truncate text-[11px]/3.5 text-soft">
-            {job.settings.prompt || type}
-          </span>
+          <span className="truncate text-[11px]/3.5 text-soft">{line}</span>
         </span>
       </button>
       <TileButtons job={job} index={index} />

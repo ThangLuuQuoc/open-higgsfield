@@ -1,17 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
-import { useRouter } from "next/navigation"
-import {
-  ChevronLeftIcon,
-  PlusIcon,
-  Trash2Icon,
-  VideoIcon,
-  XIcon,
-} from "lucide-react"
+import { PlusIcon, VideoIcon, XIcon } from "lucide-react"
 
-import { useAuth } from "@/components/auth/auth-provider"
 import {
   CalledElements,
   MentionButton,
@@ -27,9 +18,14 @@ import {
   ComposerPrompt,
   pillSelectClass,
 } from "@/components/studios/composer"
+import {
+  DocumentGate,
+  DocumentHeader,
+  DocumentNoticeBar,
+} from "@/components/studios/documents"
 import { GenrePicker, RigPicker } from "@/components/studios/rig-pickers"
 import { GenerationCard } from "@/components/studios/studio-generations"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -37,13 +33,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty"
-import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { CINEMA_MODEL } from "@/lib/catalog"
 import { useElements } from "@/lib/element-store"
@@ -80,127 +69,15 @@ import {
 } from "@/lib/generation"
 import { readMentions } from "@/lib/mentions"
 import { CINEMA_CAMERAS, CINEMA_LENSES } from "@/lib/studios"
-import { cn } from "@/lib/utils"
 
 type OpenFilm = Extract<FilmState, { status: "ready" }>
+
+const NAMING = { name: "film", names: "Films", path: FILMS_PATH }
 
 const headingClass = "font-heading text-lg/5.5 font-bold uppercase"
 
 function plural(count: number, one: string) {
   return `${count} ${count === 1 ? one : `${one}s`}`
-}
-
-function DeleteFilmDialog({
-  film,
-  open,
-  onOpenChange,
-}: {
-  film: Film
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  const router = useRouter()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function remove() {
-    setBusy(true)
-    setError(null)
-    try {
-      await deleteFilm(film.id)
-      router.push(FILMS_PATH)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "That did not work.")
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-5 p-6">
-        <DialogHeader>
-          <DialogTitle className="text-lg font-bold">
-            Delete {filmTitle(film)}?
-          </DialogTitle>
-          <DialogDescription>
-            The script and the list of shots go for everyone in your
-            organization. What was generated for it stays in the library.
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <p role="alert" className="text-xs/4.5 text-destructive">
-            {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="secondary"
-            size="lg"
-            onClick={() => onOpenChange(false)}
-          >
-            Keep it
-          </Button>
-          <Button
-            variant="destructive"
-            size="lg"
-            disabled={busy}
-            onClick={() => void remove()}
-          >
-            {busy && <Spinner data-icon="inline-start" />}
-            Delete
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** The way back, the title, and whether the last change is safe. */
-function Header({ film, save }: { film: Film; save: OpenFilm["save"] }) {
-  const [deleting, setDeleting] = useState(false)
-
-  return (
-    <div className="flex flex-col gap-2">
-      <Link
-        href={FILMS_PATH}
-        className="flex items-center gap-1 self-start rounded-md text-[13px]/4.5 font-medium text-subtle outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <ChevronLeftIcon aria-hidden="true" className="size-4" />
-        Films
-      </Link>
-      <div className="flex items-center gap-3">
-        <h1 className="sr-only">{filmTitle(film)}</h1>
-        <Input
-          value={film.title}
-          onChange={({ target }) => editFilm(() => ({ title: target.value }))}
-          maxLength={FILM_TITLE_MAX}
-          placeholder="Untitled film"
-          aria-label="Title"
-          className="h-11 flex-1 border-transparent bg-transparent px-0 font-heading text-[26px] font-bold tracking-[-0.01em] uppercase focus-visible:px-2.5 md:text-[26px] dark:bg-transparent"
-        />
-        <p role="status" className="shrink-0 text-xs/4.5 text-faint">
-          {save === "failed"
-            ? "Not saved"
-            : save === "saving"
-              ? "Saving"
-              : "Saved"}
-        </p>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Delete film"
-          onClick={() => setDeleting(true)}
-        >
-          <Trash2Icon />
-        </Button>
-      </div>
-      <DeleteFilmDialog
-        film={film}
-        open={deleting}
-        onOpenChange={setDeleting}
-      />
-    </div>
-  )
 }
 
 /** The script, and the button that turns it into shots. */
@@ -478,51 +355,7 @@ function Joined({ film, jobs }: { film: Film; jobs: Job[] }) {
   )
 }
 
-/** What needs saying wherever the member has scrolled to. */
-function Notice({ save, notice }: Pick<OpenFilm, "save" | "notice">) {
-  const failed = save === "failed"
-  const action = failed
-    ? { label: "Try again", run: retrySave }
-    : notice?.undo && { label: "Undo", run: notice.undo }
-
-  return (
-    // Always there, so that a screen reader hears what is put into it.
-    <div
-      role="status"
-      className="pointer-events-none fixed inset-x-4 bottom-20 z-40 flex justify-center md:bottom-6"
-    >
-      {(failed || notice) && (
-        <div className="pointer-events-auto flex max-w-lg items-center gap-2 rounded-xl border bg-popover py-2 pr-2 pl-3.5 text-[13px]/4.75 shadow-lg">
-          <p className="mr-1">
-            {failed ? "Your last changes are not saved yet." : notice?.text}
-          </p>
-          {action && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={action.run}
-              className="font-semibold"
-            >
-              {action.label}
-            </Button>
-          )}
-          {!failed && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Dismiss"
-              onClick={dismissNotice}
-            >
-              <XIcon />
-            </Button>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Editor({ film, jobs, save, notice }: OpenFilm) {
+function Editor({ document: film, jobs, save, notice }: OpenFilm) {
   const [hidden, setHidden] = useState<string | null>(null)
   // Newest first: only the last one still says something.
   const storyboard = jobs.find((job) => job.settings.kind === "storyboard")
@@ -535,7 +368,16 @@ function Editor({ film, jobs, save, notice }: OpenFilm) {
         disabled={splitting}
         className="flex min-w-0 flex-col gap-7 disabled:pointer-events-none disabled:opacity-60"
       >
-        <Header film={film} save={save} />
+        <DocumentHeader
+          {...NAMING}
+          title={film.title}
+          shownTitle={filmTitle(film)}
+          titleMax={FILM_TITLE_MAX}
+          onTitleChange={(title) => editFilm(() => ({ title }))}
+          save={save}
+          deleteNote="The script and the list of shots go for everyone in your organization. What was generated for it stays in the library."
+          remove={() => deleteFilm(film.id)}
+        />
         <Script film={film} />
       </fieldset>
 
@@ -585,81 +427,21 @@ function Editor({ film, jobs, save, notice }: OpenFilm) {
         <Shots film={film} jobs={jobs} />
         <Joined film={film} jobs={jobs} />
       </fieldset>
-      <Notice save={save} notice={notice} />
+      <DocumentNoticeBar
+        save={save}
+        notice={notice}
+        retry={retrySave}
+        dismiss={dismissNotice}
+      />
     </>
-  )
-}
-
-function Message({
-  title,
-  description,
-  children,
-}: {
-  title: string
-  description: string
-  children: React.ReactNode
-}) {
-  return (
-    <Empty className="flex-1">
-      <EmptyHeader>
-        <EmptyTitle className="font-heading font-bold uppercase">
-          {title}
-        </EmptyTitle>
-        <EmptyDescription>{description}</EmptyDescription>
-      </EmptyHeader>
-      {children}
-    </Empty>
   )
 }
 
 /** One film: its script, its shots, and what they are joined into. */
 export function FilmEditor({ id }: { id: string }) {
-  const { isLoaded, isSignedIn, orgId, openSignIn } = useAuth()
-  const state = useFilm(id)
-
-  if (isLoaded && !orgId) {
-    return (
-      <Message
-        title="This film belongs to an organization"
-        description="Sign in with one of its members to work on it."
-      >
-        {!isSignedIn && <Button onClick={openSignIn}>Sign in</Button>}
-      </Message>
-    )
-  }
-  if (state.status === "missing") {
-    return (
-      <Message
-        title="This film is not here"
-        description="It was deleted, or belongs to another organization. Its takes are still in the library."
-      >
-        <Link
-          href={FILMS_PATH}
-          className={cn(buttonVariants({ variant: "secondary" }))}
-        >
-          All films
-        </Link>
-      </Message>
-    )
-  }
-  if (state.status === "failed") {
-    return (
-      <Message
-        title="The film did not load"
-        description="Check your connection and try again."
-      >
-        <Button variant="secondary" onClick={reloadFilm}>
-          Try again
-        </Button>
-      </Message>
-    )
-  }
-  if (state.status !== "ready") {
-    return (
-      <div className="flex flex-1 items-center justify-center py-20">
-        <Spinner className="size-7 text-muted-foreground" />
-      </div>
-    )
-  }
-  return <Editor {...state} />
+  return (
+    <DocumentGate {...NAMING} state={useFilm(id)} reload={reloadFilm}>
+      {(state) => <Editor {...state} />}
+    </DocumentGate>
+  )
 }

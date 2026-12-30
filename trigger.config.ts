@@ -1,4 +1,4 @@
-import { ffmpeg } from "@trigger.dev/build/extensions/core";
+import { additionalFiles, ffmpeg } from "@trigger.dev/build/extensions/core";
 import { defineConfig } from "@trigger.dev/sdk";
 
 export default defineConfig({
@@ -8,8 +8,8 @@ export default defineConfig({
   maxDuration: 3600,
   build: {
     // Cuts films together and lays sound under videos. In development it is
-    // the one on your own machine.
-    extensions: [ffmpeg()],
+    // the one on your own machine. The fonts are for captions.
+    extensions: [ffmpeg(), additionalFiles({ files: ["./assets/fonts/**"] })],
     // Has a part for each system, which cannot be put into a bundle.
     external: ["sharp"],
   },

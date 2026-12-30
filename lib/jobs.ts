@@ -142,12 +142,12 @@ export class StartError extends Error {
 const DEMO_PROMPT = "sentry demo"
 
 /**
- * Starts a generation, for a film if one is given, and returns its job.
+ * Starts a generation, for a film or a montage if given, and returns its job.
  * Rejects with a readable message if it cannot start.
  */
 export async function startJob(
   settings: GenerationSettings,
-  film?: FilmRequest
+  { film, montage }: { film?: FilmRequest; montage?: { id: string } } = {}
 ) {
   if ("prompt" in settings && settings.prompt.trim().toLowerCase() === DEMO_PROMPT) {
     Sentry.logger.warn("Demo prompt submitted from the Generate button", {
@@ -158,7 +158,7 @@ export async function startJob(
   const response = await fetch("/api/generations", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...settings, film }),
+    body: JSON.stringify({ ...settings, film, montage }),
   })
   const result: { job?: Job; error?: string; code?: string } = await response
     .json()

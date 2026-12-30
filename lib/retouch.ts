@@ -39,12 +39,24 @@ export const SOUND_TOOL = {
   description: "Lay music, effects and voiceovers under the video.",
 } as const
 
-export type EditTool = RetouchTool | typeof SOUND_TOOL.id
+/** What is said, written over the picture. A kind of its own as well. */
+export const CAPTIONS_TOOL = {
+  id: "captions",
+  name: "Captions",
+  description: "Write what is said over the picture. Correct any word.",
+} as const
+
+export type EditTool =
+  RetouchTool | typeof SOUND_TOOL.id | typeof CAPTIONS_TOOL.id
 
 /** The tools for an image or a clip. No video model takes a painted area. */
 export function editTools(media: Media) {
   return media === "video"
-    ? [...RETOUCH_TOOLS.filter((tool) => tool.id !== "area"), SOUND_TOOL]
+    ? [
+        ...RETOUCH_TOOLS.filter((tool) => tool.id !== "area"),
+        SOUND_TOOL,
+        CAPTIONS_TOOL,
+      ]
     : [...RETOUCH_TOOLS]
 }
 

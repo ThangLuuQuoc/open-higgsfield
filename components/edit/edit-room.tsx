@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   AudioLinesIcon,
+  CaptionsIcon,
   BrushIcon,
   FolderOpenIcon,
   LibraryIcon,
@@ -22,6 +23,7 @@ import {
   VideoRetouchForm,
   type Measured,
 } from "@/components/edit/retouch-form"
+import { CaptionsForm } from "@/components/edit/captions-form"
 import { SoundForm } from "@/components/edit/sound-form"
 import { Still, VersionStrip } from "@/components/edit/version-strip"
 import { LibraryPicker } from "@/components/library/library-picker"
@@ -51,6 +53,7 @@ import type { Stroke } from "@/lib/mask"
 import { fileUrl, mediaOfFile, type Media, type Versions } from "@/lib/media"
 import {
   RETOUCH_TOOLS,
+  CAPTIONS_TOOL,
   SOUND_TOOL,
   editPath,
   editTools,
@@ -65,6 +68,7 @@ const ICONS: Record<EditTool, LucideIcon> = {
   area: BrushIcon,
   reframe: RatioIcon,
   sound: AudioLinesIcon,
+  captions: CaptionsIcon,
 }
 
 /** Goes to another version or tool without a step for the back button. */
@@ -74,10 +78,13 @@ function show(file: string, tool: EditTool) {
 
 // ------------------------------------------------------------- choosing a file
 
-/** With a sound waiting for a video, only videos. */
-function RecentEdits({ sound }: { sound: boolean }) {
+/** The tools that work on videos alone. */
+const VIDEO_TOOLS = [SOUND_TOOL, CAPTIONS_TOOL]
+
+/** For a tool that only takes videos, only videos. */
+function RecentEdits({ videoTool }: { videoTool?: EditTool }) {
   const jobs = useRecentEdits().filter(
-    (job) => !sound || mediaOfFile(job.outputs[0].key) === "video"
+    (job) => !videoTool || mediaOfFile(job.outputs[0].key) === "video"
   )
   if (jobs.length === 0) return null
 
@@ -90,10 +97,7 @@ function RecentEdits({ sound }: { sound: boolean }) {
         {jobs.map((job) => (
           <li key={job.id}>
             <Link
-              href={editPath(
-                job.outputs[0].key,
-                sound ? SOUND_TOOL.id : undefined
-              )}
+              href={editPath(job.outputs[0].key, videoTool)}
               className="group relative block aspect-square overflow-clip rounded-xl border bg-black outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <Still file={job.outputs[0].key} />
@@ -120,7 +124,8 @@ function Entrance({ tool }: { tool: string | null }) {
   const [picking, setPicking] = useState(false)
   const [waiting] = useDraft("soundtrack").settings.tracks ?? []
   const sound = tool === SOUND_TOOL.id
-  const asked = [...RETOUCH_TOOLS, SOUND_TOOL].find(({ id }) => id === tool)
+  const videoTool = VIDEO_TOOLS.find(({ id }) => id === tool)
+  const asked = [...RETOUCH_TOOLS, ...VIDEO_TOOLS].find(({ id }) => id === tool)
 
   // The tool that was asked for stays picked; the room falls back to another
   // one if this file cannot take it.
@@ -132,7 +137,11 @@ function Entrance({ tool }: { tool: string | null }) {
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
           <div className="flex flex-col items-center gap-2 text-center">
             <h1 className="font-heading text-[30px]/8.5 font-bold tracking-[-0.02em] uppercase sm:text-[40px]/11">
-              {sound ? "Add sound to a video" : "Edit an image or a video"}
+              {sound
+                ? "Add sound to a video"
+                : videoTool
+                  ? "Write captions on a video"
+                  : "Edit an image or a video"}
             </h1>
             <p className="text-sm/5.25 text-muted-foreground">
               {sound && waiting
@@ -143,9 +152,9 @@ function Entrance({ tool }: { tool: string | null }) {
             </p>
           </div>
           <UploadSlot
-            kind={sound ? "video" : "any"}
+            kind={videoTool ? "video" : "any"}
             label={
-              sound
+              videoTool
                 ? "Upload an MP4 or MOV, up to 100 MB"
                 : "Upload a JPEG, PNG or WebP image, or an MP4 or MOV video"
             }
@@ -163,38 +172,40 @@ function Entrance({ tool }: { tool: string | null }) {
             Pick from the library
           </Button>
           <LibraryPicker
-            media={sound ? ["video"] : ["image", "video"]}
+            media={videoTool ? ["video"] : ["image", "video"]}
             open={picking}
             onOpenChange={setPicking}
             onPick={(job, index) => open(job.outputs[index].key)}
           />
         </div>
 
-        {!sound && (
+        {!videoTool && (
           <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {[...RETOUCH_TOOLS, SOUND_TOOL].map(({ id, name, description }) => {
-              const Icon = ICONS[id]
-              return (
-                <li
-                  key={id}
-                  className="flex items-start gap-3 rounded-xl border bg-card p-3.5"
-                >
-                  <Icon
-                    aria-hidden="true"
-                    className="mt-0.5 size-4.5 shrink-0 text-primary"
-                  />
-                  <div className="flex flex-col gap-0.5">
-                    <h2 className="text-[13px]/4.5 font-semibold">{name}</h2>
-                    <p className="text-xs/4.5 text-muted-foreground">
-                      {description}
-                    </p>
-                  </div>
-                </li>
-              )
-            })}
+            {[...RETOUCH_TOOLS, ...VIDEO_TOOLS].map(
+              ({ id, name, description }) => {
+                const Icon = ICONS[id]
+                return (
+                  <li
+                    key={id}
+                    className="flex items-start gap-3 rounded-xl border bg-card p-3.5"
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      className="mt-0.5 size-4.5 shrink-0 text-primary"
+                    />
+                    <div className="flex flex-col gap-0.5">
+                      <h2 className="text-[13px]/4.5 font-semibold">{name}</h2>
+                      <p className="text-xs/4.5 text-muted-foreground">
+                        {description}
+                      </p>
+                    </div>
+                  </li>
+                )
+              }
+            )}
           </ul>
         )}
-        <RecentEdits sound={sound} />
+        <RecentEdits videoTool={videoTool?.id} />
       </div>
     </ScrollArea>
   )
@@ -365,6 +376,14 @@ function Workbench({ file, tool }: { file: string; tool: EditTool }) {
             picture={picture}
             // The original plays the way it is.
             video={before ? null : video}
+            onStarted={started}
+          />
+        ) : tool === "captions" ? (
+          <CaptionsForm
+            file={file}
+            picture={picture}
+            video={before ? null : video}
+            current={current}
             onStarted={started}
           />
         ) : media === "video" && tool !== "area" ? (

@@ -24,13 +24,15 @@ type GenerateButtonProps = {
   settings?: GenerationSettings | null
   /** The film it is for. */
   film?: FilmRequest
+  /** The montage it is for. */
+  montage?: { id: string }
   /** Several requests to start one after the other, in place of `settings`. */
   batch?: { settings: GenerationSettings; film?: FilmRequest }[]
   /** Cost to show while `settings` is still incomplete. */
   estimate?: number
   /**
-   * Finishes `settings` once the button is pressed, for a file that is only
-   * stored then. Rejects with a `StartError` when that does not work.
+   * Finishes `settings` once the button is pressed, for a file or a change
+   * that is only stored then. Rejects with a `StartError` when that does not work.
    */
   prepare?: () => Promise<GenerationSettings>
   /** Given the job that started, or the last one of a batch. */
@@ -53,6 +55,7 @@ type GenerateButtonProps = {
 export function GenerateButton({
   settings,
   film,
+  montage,
   batch,
   estimate,
   prepare,
@@ -88,7 +91,10 @@ export function GenerateButton({
       let job: Job | undefined
       const ready = prepare ? [{ settings: await prepare(), film }] : requests
       for (const request of ready) {
-        job = await startJob(request.settings, request.film)
+        job = await startJob(request.settings, {
+          film: request.film,
+          montage,
+        })
       }
       if (job) onStarted?.(job)
     } catch (cause) {

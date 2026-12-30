@@ -13,13 +13,15 @@ export const MEDIA_KINDS = {
     "film",
     "video-retouch",
     "soundtrack",
+    "captions",
+    "montage",
   ],
   audio: ["audio", "music", "sound-effect"],
 } as const satisfies Record<string, readonly GenerationKind[]>
 
 export type Media = keyof typeof MEDIA_KINDS
 
-/** Everything the library shows. Storyboards and ad scripts are no files. */
+/** Everything the library shows. Storyboards and scripts are no files. */
 export const LIBRARY_KINDS: GenerationKind[] = Object.values(MEDIA_KINDS).flat()
 
 export function mediaOf(kind: GenerationKind): Media {
