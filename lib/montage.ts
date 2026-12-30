@@ -12,7 +12,7 @@ import {
   getVoice,
   type Resolution,
 } from "@/lib/catalog"
-import type { MontageSettings } from "@/lib/generation"
+import type { MontageScriptSettings, MontageSettings } from "@/lib/generation"
 import { parseProduct, type ProductFacts } from "@/lib/product"
 import {
   LIPSYNC_CHARS_PER_SECOND,
@@ -162,6 +162,28 @@ export function montageSeconds({
   return Math.round(said + (card.on && said > 0 ? MONTAGE_CARD_SECONDS : 0))
 }
 
+/** How long the ad lasts with each of its openings, the one it has first. */
+function versionSeconds(
+  montage: Pick<Montage, "lines" | "openings" | "media" | "card">
+) {
+  const { lines, openings } = montage
+  return [lines[0], ...openings].map((opening) =>
+    montageSeconds({ ...montage, lines: [opening, ...lines.slice(1)] })
+  )
+}
+
+/** What a script, or other openings for one, cannot be written without. */
+export function scriptProblem(
+  { media, lines }: Pick<Montage, "media" | "lines">,
+  part: MontageScriptSettings["part"]
+) {
+  if (media.length === 0) return "Add a clip or a photo first."
+  if (part === "openings" && !lines.some(({ text }) => text.trim())) {
+    return "Write the script first."
+  }
+  return null
+}
+
 /** What stops a line from being cut, if anything. */
 export function lineProblem(line: MontageLine, media: MontageMedia[]) {
   const picture = media.find(({ id }) => id === line.mediaId)
@@ -203,6 +225,7 @@ export function buildSettings(
   })
   const { model, voice, captions, music, aspectRatios, resolution } = look
   const written = card.name.trim() || card.price.trim() || card.action.trim()
+  const seconds = versionSeconds(montage)
 
   return {
     problem: null,
@@ -226,7 +249,8 @@ export function buildSettings(
         }),
       aspectRatios,
       resolution,
-      duration: montageSeconds(montage),
+      duration: Math.max(...seconds),
+      totalSeconds: seconds.reduce((sum, each) => sum + each, 0),
     },
   }
 }

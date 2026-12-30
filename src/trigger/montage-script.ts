@@ -15,6 +15,7 @@ import {
   MONTAGE_TITLE_MAX,
   isClip,
   newLine,
+  scriptProblem,
   type Montage,
   type MontageLine,
 } from "@/lib/montage"
@@ -155,7 +156,10 @@ function brief({ prompt, part }: MontageScriptSettings, montage: Montage) {
       `Its price, which is shown at the end: ${card.price.trim()}`,
     prompt && `What the advertiser wants: ${prompt}`,
     part === "openings" &&
-      `The script as it is:\n${lines.map((line) => `- ${line.text} (${number(line)})`).join("\n")}`,
+      `The script as it is:\n${lines
+        .filter(({ text }) => text.trim())
+        .map((line) => `- ${line.text} (${number(line)})`)
+        .join("\n")}`,
     "The clips and photos:",
   ]
     .filter(Boolean)
@@ -196,9 +200,9 @@ export const montageScriptTask = task({
       row.montageId && (await getMontage(row.orgId, row.montageId))
     if (!montage) throw new AbortTaskRunError("The montage was deleted.")
     const { media, lines, openings } = montage
-    if (media.length === 0) {
-      throw new AbortTaskRunError("Add a clip or a photo first.")
-    }
+    // It may have been changed since the request was checked.
+    const problem = scriptProblem(montage, settings.part)
+    if (problem) throw new AbortTaskRunError(problem)
 
     return inFolder(async (folder) => {
       reportStep("Looking at your pictures")

@@ -1,12 +1,13 @@
 import { auth, idempotencyKeys, runs, tasks } from "@trigger.dev/sdk"
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 
+import { CAPTIONS_MAX_SECONDS } from "@/lib/catalog"
 import { refund } from "@/lib/credits"
 import { getDb, isUuid, schema } from "@/lib/db"
 import type { GenerationRow } from "@/lib/db/schema"
 import { resolveElements } from "@/lib/elements"
 import { joinTakes, readFilmLink } from "@/lib/films"
-import { buildSettings } from "@/lib/montage"
+import { buildSettings, scriptProblem } from "@/lib/montage"
 import { MontageError, readMontageLink } from "@/lib/montages"
 import {
   TASK_IDS,
@@ -511,7 +512,9 @@ async function parseMontageRequest(
   let settings: GenerationSettings | null
   if (kind === "montage-script") {
     settings = parseGenerationSettings(body, () => false)
-    if (!settings) return null
+    if (settings?.kind !== "montage-script") return null
+    const problem = scriptProblem(montage, settings.part)
+    if (problem) throw new MontageError(problem)
   } else {
     const built = buildSettings(montage)
     if (built.problem !== null) throw new MontageError(built.problem)
@@ -565,7 +568,21 @@ async function parseSettings(
       made.settings.source === source
     if (!made || !(again || isOutputOf(made, source))) return settings
     const clip = clipOf(made.settings) ?? undefined
-    return { ...settings, prompt: made.settings.prompt, clip }
+    const from = { prompt: made.settings.prompt, clip }
+    if (settings.kind === "soundtrack") return { ...settings, ...from }
+
+    // Its price goes by its length. The videos of a montage differ in theirs,
+    // so for one of those the task alone checks what the browser measured.
+    const known =
+      made.settings.kind === "captions"
+        ? made.settings.seconds
+        : made.settings.kind === "montage"
+          ? 0
+          : (clip?.duration ?? 0)
+    const seconds = Math.max(settings.seconds, known)
+    return seconds > CAPTIONS_MAX_SECONDS
+      ? null
+      : { ...settings, ...from, seconds }
   }
   return (
     settings &&

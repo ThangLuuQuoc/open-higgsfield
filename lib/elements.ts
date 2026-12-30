@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import { and, asc, count, eq } from "drizzle-orm"
+import { and, asc, count, eq, isNull } from "drizzle-orm"
 
 import { castImage, type CastMember } from "@/lib/cast"
 import { getDb, schema } from "@/lib/db"
@@ -121,11 +121,12 @@ export async function createElement(
   input: ElementInput
 ): Promise<StudioElement> {
   const db = getDb()
+  // Ready-made people are few, and do not take the place of the member's own.
   const [{ total }] = await db
     .select({ total: count() })
     .from(elements)
-    .where(eq(elements.orgId, orgId))
-  if (total >= ELEMENTS_MAX) {
+    .where(and(eq(elements.orgId, orgId), isNull(elements.cast)))
+  if (!input.cast && total >= ELEMENTS_MAX) {
     throw new ElementError(
       `Your organization keeps ${ELEMENTS_MAX} already. Delete one first.`
     )

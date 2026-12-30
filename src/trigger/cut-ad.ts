@@ -45,8 +45,10 @@ export type EndCard = {
   frames: number
 }
 
-/** The breath between two lines. */
-const PAUSE_SECONDS = 0.18
+/** What stays around a voice: a soft consonant, and the end of a word fading. */
+const VOICE_EDGE = { before: 0.05, after: 0.08 }
+/** The breath between two lines, on top of that. */
+const PAUSE_SECONDS = 0.06
 /** A picture that is gone sooner cannot be seen. */
 const SHORTEST_SECONDS = 1.2
 /** How much slower a clip may play to last as long as its line. */
@@ -89,10 +91,14 @@ function fills(picture: FrameSize, frame: FrameSize) {
 
 /** Takes the silence off both ends of a voice, so that cuts follow the words. */
 export async function trimVoice(path: string, to: string) {
-  const start = "silenceremove=start_periods=1:start_threshold=-45dB"
+  const trim = (keep: number) =>
+    `silenceremove=start_periods=1:start_threshold=-45dB:start_silence=${keep}`
   await run(FFMPEG, [
     ...["-v", "error", "-y", "-i", path],
-    ...["-af", `${start},areverse,${start},areverse`],
+    ...[
+      "-af",
+      `${trim(VOICE_EDGE.before)},areverse,${trim(VOICE_EDGE.after)},areverse`,
+    ],
     ...["-ar", String(SAMPLE_RATE), "-c:a", "pcm_s16le"],
     to,
   ])

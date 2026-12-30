@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 
 import { useAuth } from "@/components/auth/auth-provider"
+import { CAST } from "@/lib/cast"
 import {
   IMAGE_ASPECT_RATIOS,
   LIPSYNC_MODELS,
@@ -117,6 +118,11 @@ export function useJobActions(job: Job, index = 0) {
     // What Product Studio made has one obvious next step, and it comes first.
     const made = settings.kind === "product" ? settings : null
     const line = made?.line ?? ""
+    // Whoever was picked, or else called with @, may come with a voice.
+    const voice =
+      made?.voice ??
+      CAST.find(({ id }) => made?.elements?.some(({ cast }) => cast === id))
+        ?.voice
     // Not every video model takes a picture with somebody in it.
     const model =
       made && made.mode !== "photo" ? PEOPLE_MODEL.id : undefined
@@ -127,6 +133,7 @@ export function useJobActions(job: Job, index = 0) {
         open("lipsync", {
           portrait: file,
           aspectRatio,
+          ...(voice && { voice }),
           ...(line && { prompt: line, ...clipFor(line) }),
         }),
     }

@@ -48,6 +48,7 @@ import {
   montageSeconds,
   montageTitle,
   newLine,
+  scriptProblem,
   type Montage,
 } from "@/lib/montage"
 import {
@@ -87,7 +88,7 @@ function Brief({ montage }: { montage: Montage }) {
     seconds,
   }
   const write = {
-    settings: media.length > 0 ? settings : null,
+    settings: scriptProblem(montage, "all") ? null : settings,
     prepare: savedFirst(settings),
     montage: { id: montage.id },
     estimate: creditCost(settings),
@@ -183,14 +184,17 @@ function Openings({ montage }: { montage: Montage }) {
     // Only a whole script has a length.
     seconds: MONTAGE_LENGTHS[0],
   }
+  const problem = scriptProblem(montage, "openings")
 
   return (
     <li className="flex flex-col gap-2 rounded-xl border border-dashed border-input p-2.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="min-w-0 flex-1 basis-52 text-xs/4.5 text-muted-foreground">
-          {openings.length === 0
-            ? "Which opening stops people scrolling? Try others: each makes one more video, with the rest the same."
-            : `You get ${openings.length + 1} videos per shape: the same ad with each opening.`}
+          {problem
+            ? `To have other openings written: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}`
+            : openings.length === 0
+              ? "Which opening stops people scrolling? Try others: each makes one more video, with the rest the same."
+              : `You get ${openings.length + 1} videos per shape: the same ad with each opening.`}
         </p>
         <div className="flex items-start gap-1.5">
           {openings.length < MONTAGE_MAX_OPENINGS && (
@@ -214,7 +218,8 @@ function Openings({ montage }: { montage: Montage }) {
             inline
             quiet
             label={openings.length === 0 ? "Write 2 more" : "Write 2 new ones"}
-            settings={settings}
+            settings={problem ? null : settings}
+            estimate={creditCost(settings)}
             prepare={savedFirst(settings)}
             montage={{ id: montage.id }}
             className="items-end"
@@ -310,7 +315,7 @@ function Build({ montage, jobs }: { montage: Montage; jobs: Job[] }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card p-3.5">
         <p className="min-w-0 flex-1 basis-60 text-[13px]/4.75 text-muted-foreground">
           {problem ??
-            `Records the voice and cuts ${count === 1 ? "one video" : `${count} videos`} of about ${settings!.duration} seconds.`}
+            `Records the voice and cuts ${count === 1 ? "one video" : `${count} videos`} of ${settings!.openings.length > 1 ? "up to" : "about"} ${settings!.duration} seconds.`}
         </p>
         <GenerateButton
           inline

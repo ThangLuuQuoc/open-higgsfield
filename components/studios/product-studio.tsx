@@ -54,7 +54,12 @@ const SHAPES: Record<ProductMode, ImageAspectRatio> = {
 }
 
 /** Who is in the photo: a character with its pictures, or one uploaded photo. */
-type Person = { id?: string; pictures: Upload[] }
+type Person = {
+  id?: string
+  /** What a ready-made person sounds like. */
+  voice?: ProductSettings["voice"]
+  pictures: Upload[]
+}
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
@@ -86,7 +91,11 @@ function ProductForm({ draft }: { draft: DraftSettings<"product"> }) {
   )
   const [person, setPerson] = useState<Person | null>(() =>
     draft.person?.length
-      ? { pictures: draft.person.map((key) => storedFile(key)) }
+      ? {
+          id: draft.personId,
+          voice: draft.voice,
+          pictures: draft.person.map((key) => storedFile(key)),
+        }
       : null
   )
   /** How many files are on their way. */
@@ -119,6 +128,8 @@ function ProductForm({ draft }: { draft: DraftSettings<"product"> }) {
     prompt: prompt.trim(),
     products: products.map((upload) => upload.key),
     person: peopled ? (person?.pictures ?? []).map(({ key }) => key) : [],
+    ...(peopled && person?.id && { personId: person.id }),
+    ...(peopled && person?.voice && { voice: person.voice }),
     scene,
     ...(mode.id === "avatar" && line.trim() && { line: line.trim() }),
     model: modelId,
@@ -280,8 +291,12 @@ function ProductForm({ draft }: { draft: DraftSettings<"product"> }) {
           <SectionTitle>Pick a person, or add your own photo</SectionTitle>
           <PeopleGrid
             value={person?.id}
-            onPick={({ id, images }) =>
-              setPerson({ id, pictures: images.map((key) => storedFile(key)) })
+            onPick={({ id, images }, member) =>
+              setPerson({
+                id,
+                voice: member?.voice,
+                pictures: images.map((key) => storedFile(key)),
+              })
             }
             className="sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]"
           />

@@ -88,6 +88,7 @@ import {
   getAdFormat,
   getProductMode,
   lipsyncMaxChars,
+  type LipsyncVoice,
   type ProductMode,
 } from "@/lib/studios"
 
@@ -238,6 +239,10 @@ export type ProductSettings = {
   scene: string
   /** What a product host will say, for the clip made from the picture. */
   line?: string
+  /** The character that was picked, so the form can show who it was. */
+  personId?: string
+  /** The voice of Lipsync Studio that suits them, for the same clip. */
+  voice?: LipsyncVoice["id"]
   model: string
   aspectRatio: ImageAspectRatio
   count: number
@@ -425,8 +430,10 @@ export type MontageSettings = {
   card?: { file?: string; name: string; price: string; action: string }
   aspectRatios: AspectRatio[]
   resolution: Resolution
-  /** About how long one video lasts; how long it does, once it is made. */
+  /** About how long the longest video lasts; how long it does, once made. */
   duration: number
+  /** About how long the videos of one shape are together: what is cut. */
+  totalSeconds: number
 }
 
 export type MusicSettings = {
@@ -607,13 +614,16 @@ export function estimateUsd(settings: GenerationSettings) {
       return captionsUsd(settings.seconds, settings.lines !== undefined)
     // The voice is recorded once, whatever number of videos it goes into.
     case "montage": {
-      const { openings, lines, aspectRatios, duration, resolution } = settings
+      const { openings, lines, aspectRatios, totalSeconds, resolution } =
+        settings
       const chars = [...openings, ...lines]
         .filter((line) => line.sound === "voice")
         .reduce((sum, line) => sum + line.text.length, 0)
       return (
         chars * getSpeechModel(settings.model)!.usdPerChar +
-        openings.length * aspectRatios.length * joinUsd(duration, resolution)
+        openings.length *
+          aspectRatios.length *
+          joinUsd(totalSeconds / openings.length, resolution)
       )
     }
     case "music":
@@ -1206,6 +1216,8 @@ export function parseGenerationSettings(
       const model = getProductModel(input.model)
       const products = images(input.products, PRODUCT_MAX_PHOTOS)
       const person = images(input.person, ELEMENT_MAX_IMAGES)
+      const personId = text(input.personId, 36)
+      const voice = findChoice(LIPSYNC_VOICES, input.voice)?.id
       const { aspectRatio, count } = input
       if (prompt === null || line === null || !mode || !scene || !model) return null
       if (!products || !person) return null
@@ -1219,6 +1231,8 @@ export function parseGenerationSettings(
         products,
         // A product photo has nobody in it but who the prompt calls.
         person: mode === "photo" ? [] : person,
+        ...(mode !== "photo" && personId && { personId }),
+        ...(mode !== "photo" && voice && { voice }),
         scene,
         ...(mode === "avatar" && line && { line }),
         model: model.id,
