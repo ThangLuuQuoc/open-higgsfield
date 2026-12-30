@@ -95,6 +95,13 @@ export async function saveElement(
   return element
 }
 
+/** The organization's copy of a ready-made person, saved if it has none yet. */
+export async function callCast(id: string): Promise<StudioElement> {
+  const { element } = await send("/api/cast", "POST", { id })
+  put([element], element.id)
+  return element
+}
+
 export async function deleteElement(id: string) {
   await send(`/api/elements/${id}`, "DELETE")
   put([], id)

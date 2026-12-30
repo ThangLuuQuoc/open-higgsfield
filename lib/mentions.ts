@@ -19,6 +19,8 @@ export type StudioElement = {
   description: string
   /** File keys of its pictures, the main one first. */
   images: string[]
+  /** Which of the ready-made people it was, see `lib/cast.ts`. */
+  cast?: string | null
 }
 
 export const ELEMENT_NAME_MAX = 30

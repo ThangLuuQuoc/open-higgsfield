@@ -21,6 +21,7 @@ const FORMS = {
   cinema: "/studios/cinema",
   lipsync: "/studios/lipsync",
   marketing: "/studios/marketing",
+  product: "/studios/product",
 } as const satisfies Partial<Record<GenerationKind, string>>
 
 export type FormKind = keyof typeof FORMS

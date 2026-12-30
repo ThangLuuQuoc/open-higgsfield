@@ -57,6 +57,13 @@
       "when": 1798535874716,
       "tag": "0007_magical_surge",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798617262918,
+      "tag": "0008_cast",
+      "breakpoints": true
     }
   ]
 }

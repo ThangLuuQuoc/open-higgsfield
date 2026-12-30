@@ -10,11 +10,12 @@ import {
   MentionButton,
   useMentions,
 } from "@/components/elements/use-mentions"
+import { PeopleButton, PeopleNotice } from "@/components/elements/people"
 import { AdIdeas } from "@/components/studios/ad-ideas"
 import { ProductCard, ProductLink } from "@/components/studios/product-link"
+import { ProductSlots } from "@/components/studios/product-slots"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
-import { UploadSlot } from "@/components/studio/upload-slot"
 import {
   Composer,
   ComposerPrompt,
@@ -24,6 +25,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   DEFAULT_RESOLUTION,
   MARKETING_DURATIONS,
+  PEOPLE_MODEL,
   STUDIO_MODELS,
   getStudioModel,
   type AspectRatio,
@@ -36,6 +38,7 @@ import {
   type MarketingSettings,
 } from "@/lib/generation"
 import { useJobs } from "@/lib/jobs"
+import { readMentions, type StudioElement } from "@/lib/mentions"
 import type { ImportedProduct, ProductFacts } from "@/lib/product"
 import { pickedFormat } from "@/lib/studio-draft"
 import {
@@ -46,9 +49,6 @@ import {
 } from "@/lib/studios"
 import { storedFile, type Upload } from "@/lib/upload"
 import { keep } from "@/lib/utils"
-
-const slotClass =
-  "h-18 w-19.5 shrink-0 rounded-xl sm:h-auto [&>span:last-of-type]:font-heading [&>span:last-of-type]:text-[10px]/3.5 [&>span:last-of-type]:tracking-[0.04em] [&>span:last-of-type]:uppercase"
 
 /**
  * Marketing Studio: paste a link to the product or add photos of it, pick an
@@ -137,6 +137,16 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
     )
   }
 
+  /** Brings somebody into the brief, and a model that takes their picture. */
+  function castPerson(person: StudioElement) {
+    setBrief((current) =>
+      readMentions(current, [person]).called.length > 0
+        ? current
+        : `${current.trimEnd()} @${person.name} `.trimStart()
+    )
+    if (model.refusesPeople) setModelId(PEOPLE_MODEL.id)
+  }
+
   function finish() {
     setProduct(null)
     setFound([])
@@ -204,6 +214,9 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
           />
           {mentions.list}
           <CalledElements mentions={mentions} problem={started ? problem : null} />
+          {mentions.called.some(({ type }) => type === "character") && (
+            <PeopleNotice model={model} onSwitch={setModelId} />
+          )}
           <div className="flex flex-wrap items-center gap-1.5">
             <MentionButton
               onStart={mentions.start}
@@ -211,6 +224,7 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
             >
               Elements
             </MentionButton>
+            <PeopleButton onPick={castPerson} />
             <OptionSelect
               label="Format"
               value={format}
@@ -274,36 +288,12 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
         </div>
 
         <div className="flex shrink-0 gap-2">
-          {products.map((upload) => (
-            <UploadSlot
-              key={upload.key}
-              kind="image"
-              label="Product"
-              value={upload}
-              onChange={() =>
-                setProducts((current) =>
-                  current.filter((candidate) => candidate.key !== upload.key)
-                )
-              }
-              className={slotClass}
-            />
-          ))}
-          {!full && (
-            <UploadSlot
-              // A fresh slot after each upload.
-              key={products.length}
-              kind="image"
-              label={products.length === 0 ? "Product" : "Add photo"}
-              value={null}
-              // Appended to the list as it is when the upload lands, so a
-              // photo removed in the meantime is not brought back.
-              onChange={(upload) =>
-                upload && setProducts((current) => [...current, upload])
-              }
-              onUploadingChange={trackUpload}
-              className={slotClass}
-            />
-          )}
+          <ProductSlots
+            products={products}
+            max={MARKETING_MAX_PRODUCTS}
+            onChange={setProducts}
+            onUploadingChange={trackUpload}
+          />
         </div>
 
         <GenerateButton

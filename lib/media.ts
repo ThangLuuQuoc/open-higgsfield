@@ -2,7 +2,7 @@ import type { GenerationKind, Job } from "@/lib/generation"
 
 /** What the library sorts generations into, whichever screen made them. */
 export const MEDIA_KINDS = {
-  image: ["image", "image-upscale", "image-retouch"],
+  image: ["image", "product", "image-upscale", "image-retouch"],
   video: [
     "video",
     "video-edit",

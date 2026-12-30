@@ -28,6 +28,14 @@ export const STUDIOS = [
     description: "Turn a product photo into a video ad, from UGC to a TV spot",
     image: "/art/studios/formats/hyper-motion.jpg",
   },
+  {
+    slug: "product",
+    name: "Product Studio",
+    tab: "Product",
+    description:
+      "Photograph a product anywhere, on a person or in a host's hands",
+    image: "/art/studios/formats/product-shot.jpg",
+  },
 ] as const
 
 export type StudioSlug = (typeof STUDIOS)[number]["slug"]
@@ -292,6 +300,9 @@ export const LIPSYNC_DELIVERIES: readonly Choice[] = [
 /** How much script fits in a second of speech. */
 export const LIPSYNC_CHARS_PER_SECOND = 15
 
+/** The longest line there is a clip for: 15 seconds of speech. */
+export const LIPSYNC_LINE_MAX = 15 * LIPSYNC_CHARS_PER_SECOND
+
 /** The longest script a clip of this length can speak. */
 export function lipsyncMaxChars(duration: number) {
   return duration * LIPSYNC_CHARS_PER_SECOND
@@ -367,3 +378,89 @@ export const MARKETING_STEPS = [
   "Generating your ad",
   "Saving",
 ] as const
+
+// ------------------------------------------------------------- product
+
+/** What Product Studio makes: always pictures, of one or more photos. */
+export const PRODUCT_MODES = [
+  {
+    id: "photo",
+    name: "Product photo",
+    description: "Your product in a new place, lit like an ad",
+    placeholder:
+      "Anything else about the photo, like \"with fresh mint around it\". Type @ to bring in a saved product or place.",
+  },
+  {
+    id: "try-on",
+    name: "Try-on",
+    description: "Clothes, bags or glasses on a person",
+    placeholder:
+      "Anything else about the look, like \"tucked in, walking\". Type @ to bring in a saved product or place.",
+  },
+  {
+    id: "avatar",
+    name: "Product host",
+    description: "A person holding your product, ready to talk",
+    placeholder:
+      "Anything else about the picture, like \"in a kitchen apron\". Type @ to bring in a saved product or place.",
+  },
+] as const
+
+/** More would leave a model little room for the person and what is called. */
+export const PRODUCT_MAX_PHOTOS = 3
+
+export type ProductMode = (typeof PRODUCT_MODES)[number]["id"]
+
+export function getProductMode(id: unknown) {
+  return PRODUCT_MODES.find((mode) => mode.id === id)
+}
+
+export const PRODUCT_SCENES: readonly Choice[] = [
+  { id: "auto", name: "Auto", direction: "" },
+  {
+    id: "studio",
+    name: "White studio",
+    direction:
+      "a clean white seamless studio with soft, even light and a natural shadow",
+  },
+  {
+    id: "colour",
+    name: "Colour set",
+    direction:
+      "a bold single-colour studio set in a tone that suits the product, with crisp light",
+  },
+  {
+    id: "marble",
+    name: "Marble",
+    direction: "a polished marble surface with elegant, low side light",
+  },
+  {
+    id: "home",
+    name: "Home",
+    direction: "a bright, lived-in modern home with daylight from a window",
+  },
+  {
+    id: "cafe",
+    name: "Café",
+    direction: "a cosy café with warm lamps and a softly blurred background",
+  },
+  {
+    id: "street",
+    name: "City street",
+    direction: "a lively city street in soft daylight, the background blurred",
+  },
+  {
+    id: "nature",
+    name: "Nature",
+    direction: "an open natural place with greenery and golden, low sunlight",
+  },
+  {
+    id: "tet",
+    name: "Lunar New Year",
+    direction:
+      "a festive Vietnamese Lunar New Year setting with peach and apricot blossom and touches of red and gold",
+  },
+]
+
+/** The steps of a product picture, in order, as the task reports them. */
+export const PRODUCT_STEPS = ["Taking your photos", "Saving"] as const

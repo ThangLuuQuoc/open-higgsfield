@@ -44,6 +44,12 @@ All data is test data. No backwards compatibility is needed, and database migrat
 - A new prompt field gets all of this from `useMentions` (`components/elements/use-mentions.tsx`).
 - Pictures are JPEG or PNG, because some video models refuse WebP.
 
+## Ready-made people and Product Studio
+
+- The ready-made people (`lib/cast.ts`, pictures in `public/art/cast/`) are nobody in real life. Picking one saves it as an ordinary character of the organization (`castElement` in `lib/elements.ts`), once per organization, so everything that takes a character takes them. To offer them in a form, use `PeopleGrid` or `PeopleButton` (`components/elements/people.tsx`).
+- A model that turns away pictures of real-looking people has `refusesPeople` in `lib/catalog.ts`. A form that brings a person in changes to a model that takes them, and `PeopleNotice` says why.
+- Product Studio makes pictures only (kind `product`). A product host is approved as a picture first; the clip is an ordinary `lipsync` generation, opened with `openDraft`.
+
 ## Films
 
 - A film (`films` table, `lib/film.ts`) holds the script, the look all shots share, and the shots. It never holds a file: a take is an ordinary `cinema` generation with a `filmId` and a `shotId`, so it is in the library too and stays there when the film is deleted.

@@ -11,7 +11,7 @@ import {
   SOUND_MODELS,
 } from "@/lib/catalog"
 import { RETOUCH_TOOLS } from "@/lib/retouch"
-import { getAdFormat } from "@/lib/studios"
+import { getAdFormat, getProductMode } from "@/lib/studios"
 import {
   InsufficientCreditsError,
   charge,
@@ -56,6 +56,8 @@ function describe(settings: GenerationSettings) {
       return `Lipsync Studio · ${getLipsyncModel(settings.model)!.name}`
     case "marketing":
       return `Marketing Studio · ${getAdFormat(settings.format)!.name}`
+    case "product":
+      return `Product Studio · ${getProductMode(settings.mode)!.name}`
     case "image-upscale":
       return `Upscale image · ${IMAGE_UPSCALE.name}`
     case "video-upscale":

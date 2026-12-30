@@ -54,6 +54,8 @@ export type VideoModel = {
    * is asked for a size it does not know makes, and bills, another one.
    */
   sizes?: Partial<Record<Resolution, string>>
+  /** Turns away pictures of people who look real, drawn ones too. */
+  refusesPeople?: boolean
   /** Which frames the model can be pinned to. */
   frames: "start-and-end" | "start"
   /** Takes the output ratio from the start frame instead of a fixed one. */
@@ -119,6 +121,7 @@ const SEEDANCE_2_5: VideoModel = {
   durations: [5, 10, 15, 30],
   aspectRatios: ASPECT_RATIOS,
   resolutions: ["480p", "720p", "1080p"],
+  refusesPeople: true,
   frames: "start-and-end",
   adaptiveRatio: true,
   references: seedanceReferences(30),
@@ -151,6 +154,7 @@ const SEEDANCE_2_6_FLASH: VideoModel = {
   durations: [5, 10, 15, 30],
   aspectRatios: ASPECT_RATIOS,
   resolutions: ["480p", "720p", "1080p"],
+  refusesPeople: true,
   frames: "start-and-end",
   adaptiveRatio: true,
   references: seedanceReferences(10),
@@ -215,6 +219,7 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
     durations: [5, 10, 15, 30],
     aspectRatios: ASPECT_RATIOS,
     resolutions: ["720p", "1080p", "4k"],
+    refusesPeople: true,
     frames: "start-and-end",
     adaptiveRatio: true,
     references: seedanceReferences(30),
@@ -341,6 +346,9 @@ export const CINEMA_MODEL = STUDIO_MODEL
 export const STUDIO_MODELS: readonly VideoModel[] = developing
   ? [STUDIO_MODEL, WAN_3, KLING_4]
   : [STUDIO_MODEL, KLING_4, WAN_3]
+
+/** What to change to for a picture of a person: it was seen to take them. */
+export const PEOPLE_MODEL = WAN_3
 
 /** The model of a shot or an ad; those from before there was a choice have none. */
 export function getStudioModel(id: string | undefined) {
@@ -489,6 +497,16 @@ export const RETOUCH_IMAGE_MODELS = IMAGE_MODELS.filter(({ id }) =>
     "bytedance/seedream-4.5",
   ].includes(id)
 )
+
+/** The models of Product Studio, which works from photos in the same way. */
+export const PRODUCT_MODELS = developing
+  ? // The cheapest one first.
+    [...RETOUCH_IMAGE_MODELS].sort((a, b) => a.usdPerImage - b.usdPerImage)
+  : RETOUCH_IMAGE_MODELS
+
+export function getProductModel(id: unknown) {
+  return PRODUCT_MODELS.find((model) => model.id === id)
+}
 
 export function getRetouchImageModel(id: string) {
   return RETOUCH_IMAGE_MODELS.find((model) => model.id === id)

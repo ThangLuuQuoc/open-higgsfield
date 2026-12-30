@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { CheckIcon, SparkleIcon } from "lucide-react"
 
+import { PeopleButton, PeopleNotice } from "@/components/elements/people"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
 import { UploadSlot } from "@/components/studio/upload-slot"
@@ -147,7 +148,14 @@ function LipsyncForm({ draft }: { draft: DraftSettings<"lipsync"> }) {
               Too long for a {duration}s clip. Shorten the line or add seconds.
             </p>
           )}
+          {portrait && <PeopleNotice model={model} />}
           <div className="flex flex-wrap items-center gap-1.5">
+            <PeopleButton
+              onPick={({ images }, member) => {
+                setPortrait(storedFile(images[0]))
+                if (member) setVoiceId(member.voice)
+              }}
+            />
             <OptionSelect
               label="Model"
               value={model.id}

@@ -12,8 +12,17 @@ import { Spinner } from "@/components/ui/spinner"
 import type { GenerationKind, Job } from "@/lib/generation"
 import { removeJob, useJobs } from "@/lib/jobs"
 import { FILM_STEPS } from "@/lib/film"
+import { mediaOf } from "@/lib/media"
 import { describeStudioJob, isStudioSettings } from "@/lib/studio-jobs"
-import { CINEMA_STEPS, MARKETING_STEPS, type StudioSlug } from "@/lib/studios"
+import {
+  CINEMA_STEPS,
+  MARKETING_STEPS,
+  PRODUCT_SCENES,
+  PRODUCT_STEPS,
+  findChoice,
+  getProductMode,
+  type StudioSlug,
+} from "@/lib/studios"
 import { cn } from "@/lib/utils"
 
 /** The kinds whose task works in named steps. */
@@ -21,6 +30,7 @@ const STEPS: Partial<Record<GenerationKind, readonly string[]>> = {
   cinema: CINEMA_STEPS,
   film: FILM_STEPS,
   marketing: MARKETING_STEPS,
+  product: PRODUCT_STEPS,
 }
 
 const cardClass =
@@ -40,13 +50,30 @@ function RemoveButton({ job }: { job: Job }) {
   )
 }
 
+/** The name and short facts a result is listed under. */
+function describe({ settings }: Job) {
+  if (settings.kind === "product") {
+    const scene = findChoice(PRODUCT_SCENES, settings.scene)
+    return {
+      title: getProductMode(settings.mode)?.name ?? settings.mode,
+      specs: [
+        ...(scene?.direction ? [scene.name] : []),
+        settings.aspectRatio,
+        ...(settings.count > 1 ? [`${settings.count} images`] : []),
+      ],
+    }
+  }
+  return isStudioSettings(settings)
+    ? describeStudioJob(settings)
+    : { title: "", specs: [] }
+}
+
 /** One generation of a studio: being made, failed, or there to open. */
 export function GenerationCard({ job }: { job: Job }) {
   const [viewing, setViewing] = useState<number | null>(null)
   const output = job.outputs[0]
-  const { title, specs } = isStudioSettings(job.settings)
-    ? describeStudioJob(job.settings)
-    : { title: "", specs: [] }
+  const { title, specs } = describe(job)
+  const isImage = mediaOf(job.settings.kind) === "image"
 
   if (job.status === "error") {
     return (
@@ -63,6 +90,7 @@ export function GenerationCard({ job }: { job: Job }) {
 
   if (job.status === "pending" || !output) {
     const steps = STEPS[job.settings.kind]
+    const takes = isImage ? "about a minute" : "a few minutes"
 
     return (
       <li className={cn(cardClass, "items-center justify-center gap-3 px-6 text-center")}>
@@ -80,8 +108,8 @@ export function GenerationCard({ job }: { job: Job }) {
                     {lost
                       ? "Reload to check on it again."
                       : steps && at >= 0
-                        ? `Step ${at + 1} of ${steps.length} · a few minutes`
-                        : "This takes a few minutes."}
+                        ? `Step ${at + 1} of ${steps.length} · ${takes}`
+                        : `This takes ${takes}.`}
                   </p>
                 </div>
               </>
@@ -101,20 +129,43 @@ export function GenerationCard({ job }: { job: Job }) {
         onClick={() => setViewing(0)}
         className="absolute inset-0 flex flex-col justify-end gap-1.5 p-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
       >
-        {/* The first frame as a still; the viewer does the playing. */}
-        <video
-          src={`${output.url}#t=0.1`}
-          preload="metadata"
-          muted
-          playsInline
-          tabIndex={-1}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 size-full object-cover"
-        />
+        {isImage ? (
+          <span
+            className={cn(
+              "absolute inset-0 grid gap-px",
+              job.outputs.length > 1 && "grid-cols-2"
+            )}
+          >
+            {job.outputs.map(({ key, url }) => (
+              // Served through a signed redirect, which the image optimizer cannot follow.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={key}
+                src={url}
+                alt=""
+                loading="lazy"
+                className="size-full min-h-0 object-cover object-[50%_30%]"
+              />
+            ))}
+          </span>
+        ) : (
+          // The first frame as a still; the viewer does the playing.
+          <video
+            src={`${output.url}#t=0.1`}
+            preload="metadata"
+            muted
+            playsInline
+            tabIndex={-1}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 size-full object-cover"
+          />
+        )}
         <span className="absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-b from-transparent to-background/90" />
-        <span className="absolute top-1/2 left-1/2 flex size-12 -translate-1/2 items-center justify-center rounded-full bg-background/55 opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
-          <PlayIcon className="size-4.5 translate-x-0.5 fill-current" />
-        </span>
+        {!isImage && (
+          <span className="absolute top-1/2 left-1/2 flex size-12 -translate-1/2 items-center justify-center rounded-full bg-background/55 opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
+            <PlayIcon className="size-4.5 translate-x-0.5 fill-current" />
+          </span>
+        )}
         <span className="relative text-[13px]/4 font-semibold">{title}</span>
         <span className="relative truncate text-[11px]/3.5 text-soft">
           {specs.join(" · ")}

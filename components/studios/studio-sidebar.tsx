@@ -10,6 +10,7 @@ import {
   FolderIcon,
   HouseIcon,
   MegaphoneIcon,
+  ShoppingBagIcon,
   SpeechIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -32,6 +33,7 @@ const ICONS: Record<StudioSlug, LucideIcon> = {
   cinema: ClapperboardIcon,
   lipsync: SpeechIcon,
   marketing: MegaphoneIcon,
+  product: ShoppingBagIcon,
 }
 
 const itemClass =

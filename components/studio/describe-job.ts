@@ -13,7 +13,7 @@ import {
 import { editDuration, elementsOf, type Job } from "@/lib/generation"
 import { getPreset } from "@/lib/presets"
 import { LIGHTS, RETOUCH_TOOLS, SOUND_TOOL } from "@/lib/retouch"
-import { findChoice } from "@/lib/studios"
+import { PRODUCT_SCENES, findChoice, getProductMode } from "@/lib/studios"
 import { describeStudioJob, isStudioSettings } from "@/lib/studio-jobs"
 
 /** The name and facts a job is shown with, whichever screen made it. */
@@ -76,6 +76,25 @@ export function describeJob(job: Job) {
             ? String(settings.references.length)
             : "None",
         },
+        ...elements,
+        created,
+      ],
+    }
+  }
+  if (settings.kind === "product") {
+    const { model, mode, scene, aspectRatio, count } = settings
+    return {
+      title: getProductMode(mode)?.name ?? mode,
+      type: "Product Studio",
+      ratio: aspectRatio,
+      details: [
+        { label: "Model", value: getImageModel(model)?.name ?? model },
+        {
+          label: "Scene",
+          value: findChoice(PRODUCT_SCENES, scene)?.name ?? scene,
+        },
+        { label: "Aspect ratio", value: aspectRatio },
+        { label: "Images", value: String(count) },
         ...elements,
         created,
       ],

@@ -9,6 +9,7 @@ import {
   MegaphoneIcon,
   PencilIcon,
   PlusIcon,
+  ShoppingBagIcon,
   Trash2Icon,
   VideoIcon,
 } from "lucide-react"
@@ -109,10 +110,16 @@ function ElementTile({ element }: { element: StudioElement }) {
               </DropdownMenuItem>
             ))}
             {element.type === "product" && (
-              <DropdownMenuItem onClick={use("marketing")}>
-                <MegaphoneIcon />
-                Make an ad for it
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuItem onClick={use("product")}>
+                  <ShoppingBagIcon />
+                  Photograph it
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={use("marketing")}>
+                  <MegaphoneIcon />
+                  Make an ad for it
+                </DropdownMenuItem>
+              </>
             )}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />

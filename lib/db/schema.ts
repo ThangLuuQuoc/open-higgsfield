@@ -62,11 +62,16 @@ export const elements = pgTable(
     description: text().notNull(),
     /** File keys of its pictures, the main one first. */
     images: jsonb().$type<string[]>().notNull(),
+    /** The ready-made person it was saved from; an organization has each once. */
+    cast: text(),
     /** The member who made it. */
     createdBy: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("elements_org_handle_idx").on(table.orgId, table.handle)]
+  (table) => [
+    uniqueIndex("elements_org_handle_idx").on(table.orgId, table.handle),
+    uniqueIndex("elements_org_cast_idx").on(table.orgId, table.cast),
+  ]
 )
 
 /**

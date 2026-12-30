@@ -19,6 +19,9 @@ import {
 import { useAuth } from "@/components/auth/auth-provider"
 import {
   IMAGE_ASPECT_RATIOS,
+  LIPSYNC_MODELS,
+  PEOPLE_MODEL,
+  lipsyncDurations,
   nearestRatio,
   ratioOf,
   upscaleTargets,
@@ -34,13 +37,16 @@ import { clipOf, isEditable, upscaleSettings, type Job } from "@/lib/generation"
 import { mediaOf } from "@/lib/media"
 import { SOUND_TOOL, editPath, type EditTool } from "@/lib/retouch"
 import { trackOf } from "@/lib/soundtrack"
+import { lipsyncMaxChars } from "@/lib/studios"
 
 /** The shape of an image, or the closest to it that the forms offer. */
 function shapeOf({ settings }: Job) {
   const shape =
     settings.kind === "image-retouch"
       ? settings.size && settings.size.width / settings.size.height
-      : settings.kind === "image" || settings.kind === "image-upscale"
+      : settings.kind === "image" ||
+          settings.kind === "product" ||
+          settings.kind === "image-upscale"
         ? ratioOf(settings.aspectRatio)
         : undefined
   return shape && nearestRatio(IMAGE_ASPECT_RATIOS, shape)
@@ -62,6 +68,16 @@ export function canUpscale(job: Job, index: number) {
 export function canBeElement(job: Job, index: number) {
   const output = job.status === "completed" ? job.outputs[index] : undefined
   return output !== undefined && /\.(jpg|png)$/.test(output.key)
+}
+
+/** A model that takes people, and its shortest clip with time for a line. */
+function clipFor(line: string) {
+  for (const model of LIPSYNC_MODELS) {
+    const duration = lipsyncDurations(model).find(
+      (seconds) => lipsyncMaxChars(seconds) >= line.length
+    )
+    if (duration && !model.refusesPeople) return { model: model.id, duration }
+  }
 }
 
 /**
@@ -90,6 +106,28 @@ export function useJobActions(job: Job, index = 0) {
   if (file && media === "image") {
     // An image keeps its shape where the next form lets it.
     const aspectRatio = shapeOf(job) || undefined
+    // What Product Studio made has one obvious next step, and it comes first.
+    const made = settings.kind === "product" ? settings : null
+    const line = made?.line ?? ""
+    // Not every video model takes a picture with somebody in it.
+    const model =
+      made && made.mode !== "photo" ? PEOPLE_MODEL.id : undefined
+    const talk: JobAction = {
+      label: "Make it talk",
+      icon: SpeechIcon,
+      run: () =>
+        open("lipsync", {
+          portrait: file,
+          aspectRatio,
+          ...(line && { prompt: line, ...clipFor(line) }),
+        }),
+    }
+    const advertise: JobAction = {
+      label: made ? "Make a video ad" : "Advertise it as a product",
+      icon: MegaphoneIcon,
+      run: () => open("marketing", { products: [file], model }),
+    }
+    if (made) uses.push(made.mode === "avatar" ? talk : advertise)
     uses.push(
       {
         label: "Edit this image",
@@ -99,7 +137,7 @@ export function useJobActions(job: Job, index = 0) {
       {
         label: "Make a video",
         icon: VideoIcon,
-        run: () => open("video", { startFrame: file, aspectRatio }),
+        run: () => open("video", { startFrame: file, aspectRatio, model }),
       },
       {
         label: "Use as reference",
@@ -111,18 +149,10 @@ export function useJobActions(job: Job, index = 0) {
       {
         label: "Open a cinema shot with it",
         icon: ClapperboardIcon,
-        run: () => open("cinema", { startFrame: file, aspectRatio }),
+        run: () => open("cinema", { startFrame: file, aspectRatio, model }),
       },
-      {
-        label: "Make it talk",
-        icon: SpeechIcon,
-        run: () => open("lipsync", { portrait: file }),
-      },
-      {
-        label: "Advertise it as a product",
-        icon: MegaphoneIcon,
-        run: () => open("marketing", { products: [file] }),
-      },
+      ...(made?.mode === "avatar" ? [] : [talk]),
+      ...(made && made.mode !== "avatar" ? [] : [advertise]),
       {
         label: "Put it into a clip",
         icon: ReplaceIcon,

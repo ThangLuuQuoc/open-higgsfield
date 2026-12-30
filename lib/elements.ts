@@ -1,5 +1,8 @@
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
 import { and, asc, count, eq } from "drizzle-orm"
 
+import { castImage, type CastMember } from "@/lib/cast"
 import { getDb, schema } from "@/lib/db"
 import { callElements, type GenerationSettings } from "@/lib/generation"
 import {
@@ -12,6 +15,7 @@ import {
   toName,
   type StudioElement,
 } from "@/lib/mentions"
+import { storeUpload } from "@/lib/server/uploads"
 import { copyElementImage, deleteObjects, ownsKey } from "@/lib/storage"
 
 const { elements } = schema
@@ -22,6 +26,9 @@ const ELEMENTS_MAX = 200
 /** Why an element cannot be saved, or called, in words for the member. */
 export class ElementError extends Error {}
 
+/** There already is one with this name. */
+class NameTakenError extends ElementError {}
+
 type ElementInput = Omit<StudioElement, "id">
 
 const columns = {
@@ -30,6 +37,7 @@ const columns = {
   name: elements.name,
   description: elements.description,
   images: elements.images,
+  cast: elements.cast,
 }
 
 /** What a member wants to save, checked; or what is wrong with it. */
@@ -84,7 +92,7 @@ export function listElements(orgId: string): Promise<StudioElement[]> {
 function explain(error: unknown, name: string) {
   const cause = error instanceof Error ? (error.cause ?? error) : error
   return (cause as { code?: string } | null)?.code === "23505"
-    ? new ElementError(`There is already an @${name}. Use another name.`)
+    ? new NameTakenError(`There is already an @${name}. Use another name.`)
     : error
 }
 
@@ -141,6 +149,54 @@ export async function createElement(
   } catch (error) {
     await deleteObjects(images)
     throw explain(error, input.name)
+  }
+}
+
+/** The organization's own copy of a ready-made person, if it has one. */
+async function findCast(orgId: string, cast: string) {
+  const [found] = await getDb()
+    .select(columns)
+    .from(elements)
+    .where(and(eq(elements.orgId, orgId), eq(elements.cast, cast)))
+  return found as StudioElement | undefined
+}
+
+/**
+ * The organization's copy of a ready-made person, saved the first time one is
+ * asked for. When its name is taken it gets a number.
+ */
+export async function castElement(
+  orgId: string,
+  createdBy: string,
+  member: CastMember
+): Promise<StudioElement> {
+  const existing = await findCast(orgId, member.id)
+  if (existing) return existing
+
+  const picture = await readFile(
+    join(process.cwd(), "public", castImage(member.id))
+  )
+  const upload = await storeUpload(orgId, new Uint8Array(picture), "image/jpeg")
+  try {
+    for (let number = 1; ; number++) {
+      const name = number === 1 ? member.name : `${member.name}-${number}`
+      try {
+        return await createElement(orgId, createdBy, {
+          type: "character",
+          name,
+          description: member.description,
+          images: [upload],
+          cast: member.id,
+        })
+      } catch (error) {
+        // Two members can ask at once: the second gets what the first saved.
+        const saved = await findCast(orgId, member.id)
+        if (saved) return saved
+        if (!(error instanceof NameTakenError) || number === 9) throw error
+      }
+    }
+  } finally {
+    await deleteObjects([upload])
   }
 }
 

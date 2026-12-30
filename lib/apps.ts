@@ -153,6 +153,37 @@ export const ONE_TAP_APPS: readonly OneTapApp[] = [
     },
   }),
 
+  app({
+    slug: "product-photoshoot",
+    name: "Product Photoshoot",
+    description: "Turn a phone photo of your product into a lit studio shot",
+    category: "ads",
+    badge: "Product",
+    image: "/art/studios/formats/product-shot.jpg",
+    kind: "product",
+    settings: { mode: "photo", scene: "marble" },
+  }),
+  app({
+    slug: "virtual-try-on",
+    name: "Virtual Try-On",
+    description: "Put clothes, a bag or glasses on a ready-made person",
+    category: "ads",
+    badge: "Product",
+    image: "/art/cast/yuna.jpg",
+    kind: "product",
+    settings: { mode: "try-on" },
+  }),
+  app({
+    slug: "product-host",
+    name: "Product Host",
+    description: "A person holds your product up, then talks about it",
+    category: "ads",
+    badge: "Product",
+    image: "/art/cast/linh.jpg",
+    kind: "product",
+    settings: { mode: "avatar" },
+  }),
+
   // ---- Transform & Retouch ----
   app({
     slug: "swap-person",

@@ -18,6 +18,7 @@ import {
   editUsd,
   getImageModel,
   getLipsyncModel,
+  getProductModel,
   getRetouchImageModel,
   getRetouchVideoModel,
   getSpeechModel,
@@ -39,7 +40,12 @@ import {
   type VideoModel,
 } from "@/lib/catalog"
 import { FILM_LENGTHS, FILM_SCRIPT_MAX } from "@/lib/film"
-import { fitImages, imagesOf, type StudioElement } from "@/lib/mentions"
+import {
+  ELEMENT_MAX_IMAGES,
+  fitImages,
+  imagesOf,
+  type StudioElement,
+} from "@/lib/mentions"
 import { getPreset } from "@/lib/presets"
 import { parseProduct, type AdIdea, type ProductFacts } from "@/lib/product"
 import {
@@ -62,11 +68,16 @@ import {
   CINEMA_MOVEMENTS,
   LIPSYNC_DELIVERIES,
   LIPSYNC_VOICES,
+  LIPSYNC_LINE_MAX,
   MARKETING_ASPECT_RATIOS,
   MARKETING_MAX_PRODUCTS,
+  PRODUCT_MAX_PHOTOS,
+  PRODUCT_SCENES,
   findChoice,
   getAdFormat,
+  getProductMode,
   lipsyncMaxChars,
+  type ProductMode,
 } from "@/lib/studios"
 
 export const GENERATION_KINDS = [
@@ -77,6 +88,7 @@ export const GENERATION_KINDS = [
   "cinema",
   "lipsync",
   "marketing",
+  "product",
   "image-upscale",
   "video-upscale",
   "storyboard",
@@ -195,6 +207,26 @@ export type MarketingSettings = {
   duration: number
   aspectRatio: AspectRatio
   resolution: Resolution
+  /** The characters, places and products the prompt calls with @. */
+  elements?: StudioElement[]
+}
+
+/** Product Studio: photos of a product, in a new place or with a person. */
+export type ProductSettings = {
+  kind: "product"
+  mode: ProductMode
+  /** Wishes for the picture; may be empty. */
+  prompt: string
+  /** File keys of the product photos; none when the prompt calls a product. */
+  products: string[]
+  /** File keys of pictures of the person, the main one first. */
+  person: string[]
+  scene: string
+  /** What a product host will say, for the clip made from the picture. */
+  line?: string
+  model: string
+  aspectRatio: ImageAspectRatio
+  count: number
   /** The characters, places and products the prompt calls with @. */
   elements?: StudioElement[]
 }
@@ -352,6 +384,7 @@ export type GenerationSettings =
   | CinemaSettings
   | LipsyncSettings
   | MarketingSettings
+  | ProductSettings
   | ImageUpscaleSettings
   | VideoUpscaleSettings
   | StoryboardSettings
@@ -436,6 +469,17 @@ export function estimateUsd(settings: GenerationSettings) {
     }
     case "audio":
       return settings.prompt.length * getSpeechModel(settings.model)!.usdPerChar
+    case "product": {
+      const model = getProductModel(settings.model)!
+      const images =
+        settings.products.length +
+        settings.person.length +
+        imagesOf(settings.elements).length
+      return (
+        settings.count *
+        (model.usdPerImage + images * (model.usdPerReference ?? 0))
+      )
+    }
     // One cent covers the direction step of the two studios that have one.
     case "cinema":
       return (
@@ -562,13 +606,17 @@ export function upscaleSettings(
   const { source, size } = asked
   const { prompt } = made
 
-  if (made.kind === "image" || made.kind === "image-retouch") {
+  if (
+    made.kind === "image" ||
+    made.kind === "product" ||
+    made.kind === "image-retouch"
+  ) {
     if (!/\.(jpg|png)$/.test(source)) return null
     if (made.kind === "image-retouch" && !made.size) return null
     const aspectRatio =
-      made.kind === "image"
-        ? made.aspectRatio
-        : `${made.size!.width}:${made.size!.height}`
+      made.kind === "image-retouch"
+        ? `${made.size!.width}:${made.size!.height}`
+        : made.aspectRatio
     return { kind: "image-upscale", prompt, source, aspectRatio }
   }
 
@@ -621,6 +669,11 @@ function referenceLimits(settings: GenerationSettings) {
       const attached = settings.products.length
       return { name, limits, attached, pinned: false }
     }
+    case "product": {
+      const { name, maxReferences } = getProductModel(settings.model)!
+      const attached = settings.products.length + settings.person.length
+      return { name, limits: { max: maxReferences }, attached, pinned: false }
+    }
     case "image-retouch": {
       // The model that fills goes by words alone: an @ stays plain text there.
       const model = getRetouchImageModel(settings.model)
@@ -644,11 +697,19 @@ function referenceLimits(settings: GenerationSettings) {
 /** What stops the called elements from going into these settings, if anything. */
 function elementProblem(settings: GenerationSettings, called: StudioElement[]) {
   if (
-    settings.kind === "marketing" &&
+    (settings.kind === "marketing" || settings.kind === "product") &&
     settings.products.length === 0 &&
     !called.some((element) => element.type === "product")
   ) {
     return "Add a photo of the product, or call one of your products with @."
+  }
+  if (
+    settings.kind === "product" &&
+    settings.mode !== "photo" &&
+    settings.person.length === 0 &&
+    !called.some((element) => element.type === "character")
+  ) {
+    return "Pick a person, or call one of your characters with @."
   }
   const model = referenceLimits(settings)
   if (!model || called.length === 0) return null
@@ -746,6 +807,13 @@ export function mapFiles(
       return {
         ...settings,
         products: settings.products.map(change),
+        elements: called(settings.elements),
+      }
+    case "product":
+      return {
+        ...settings,
+        products: settings.products.map(change),
+        person: settings.person.map(change),
         elements: called(settings.elements),
       }
     case "image-upscale":
@@ -1030,6 +1098,35 @@ export function parseGenerationSettings(
       }
     }
 
+    case "product": {
+      const prompt = text(input.prompt, 2000)
+      const line = text(input.line ?? "", LIPSYNC_LINE_MAX)
+      const mode = getProductMode(input.mode)?.id
+      const scene = findChoice(PRODUCT_SCENES, input.scene)?.id
+      const model = getProductModel(input.model)
+      const products = images(input.products, PRODUCT_MAX_PHOTOS)
+      const person = images(input.person, ELEMENT_MAX_IMAGES)
+      const { aspectRatio, count } = input
+      if (prompt === null || line === null || !mode || !scene || !model) return null
+      if (!products || !person) return null
+      if (!IMAGE_ASPECT_RATIOS.includes(aspectRatio as ImageAspectRatio)) return null
+      if (!Number.isInteger(count) || !within(count, 1, IMAGE_MAX_COUNT)) return null
+
+      return {
+        kind: "product",
+        mode,
+        prompt,
+        products,
+        // A product photo has nobody in it but who the prompt calls.
+        person: mode === "photo" ? [] : person,
+        scene,
+        ...(mode === "avatar" && line && { line }),
+        model: model.id,
+        aspectRatio: aspectRatio as ImageAspectRatio,
+        count,
+      }
+    }
+
     case "storyboard": {
       const prompt = text(input.prompt, FILM_SCRIPT_MAX)
       const genre = findChoice(CINEMA_GENRES, input.genre)
@@ -1204,6 +1301,7 @@ export const TASK_IDS = {
   cinema: "cinema-shot",
   lipsync: "lipsync-video",
   marketing: "marketing-ad",
+  product: "product-photo",
   "image-upscale": "upscale-image",
   "video-upscale": "upscale-video",
   storyboard: "storyboard",
