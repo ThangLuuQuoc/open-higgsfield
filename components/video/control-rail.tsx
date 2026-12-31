@@ -126,7 +126,7 @@ function ControlForm({ draft }: { draft: DraftSettings<"video"> }) {
     <Rail>
       <RailTabs />
 
-      <div className="relative flex h-29.5 shrink-0 flex-col justify-end overflow-clip rounded-xl px-3.5 py-3">
+      <div className="on-media relative flex h-29.5 shrink-0 flex-col justify-end overflow-clip rounded-xl px-3.5 py-3">
         <Image
           src={preset.image}
           alt=""

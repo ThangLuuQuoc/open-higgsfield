@@ -155,9 +155,10 @@ Nút "Saver" ở Video, Image, Audio (Voice), Cinema, Marketing, Lipsync, Produc
 
 ## Màu giao diện
 
-Menu tài khoản có mục "Theme": 3 nền (Studio, Zinc, Slate) và 8 màu nhấn (Lime, Silver, Indigo, Violet, Rose, Amber, Emerald, Cyan), ghép tự do, nhớ theo từng trình duyệt. Mặc định vẫn là Studio và Lime.
+Menu tài khoản có mục "Theme": sáng hoặc tối, 3 nền (Studio, Zinc, Slate) và 8 màu nhấn (Lime, Mono, Indigo, Violet, Rose, Amber, Emerald, Cyan), ghép tự do, nhớ theo từng trình duyệt. Mặc định vẫn là tối, Studio và Lime.
 
-- App chỉ có nền tối. Muốn có nền sáng phải sửa thêm các chỗ đặt màu cứng quanh ảnh và video.
+- Ở nền sáng, chữ và nút nằm trên ảnh hay video vẫn giữ màu tối. Màu nhấn dùng làm chữ được làm đậm hơn để đọc được trên nền trắng.
+- App chưa tự theo chế độ sáng tối của máy.
 - Violet và Rose được làm sáng hơn bản gốc để chữ đọc được trên nền tối.
 - Khách chưa đăng nhập chưa có chỗ chọn, vì mục này nằm trong menu tài khoản.
 

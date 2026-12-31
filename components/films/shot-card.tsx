@@ -370,7 +370,7 @@ export function ShotCard({
 
   return (
     <li className="flex gap-3.5 rounded-xl border bg-card p-3 max-md:flex-col">
-      <div className="group relative flex aspect-video shrink-0 flex-col items-center justify-center gap-2 self-start overflow-clip rounded-lg border bg-black px-5 text-center max-md:w-full md:w-70 xl:w-80">
+      <div className="group on-media relative flex aspect-video shrink-0 flex-col items-center justify-center gap-2 self-start overflow-clip rounded-lg border bg-black px-5 text-center max-md:w-full md:w-70 xl:w-80">
         <Screen {...listed} look={look} number={number} />
       </div>
 

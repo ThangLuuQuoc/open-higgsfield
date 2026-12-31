@@ -44,7 +44,7 @@ export function PresetPicker() {
           </p>
         </div>
         <div className="flex min-w-0 items-center gap-2">
-          <InputGroup className="h-9 w-50 min-w-0 shrink border-transparent dark:bg-muted">
+          <InputGroup className="h-9 w-50 min-w-0 shrink border-transparent bg-muted dark:bg-muted">
             <InputGroupAddon>
               <SearchIcon />
             </InputGroupAddon>

@@ -266,7 +266,7 @@ export default function ExplorePage() {
               </div>
               <div
                 aria-hidden="true"
-                className="absolute top-1/2 right-5 h-36 w-45 -translate-y-1/2 overflow-clip rounded-xl max-lg:hidden"
+                className="on-media absolute top-1/2 right-5 h-36 w-45 -translate-y-1/2 overflow-clip rounded-xl max-lg:hidden"
               >
                 <Image
                   src={genreImage("drama")}

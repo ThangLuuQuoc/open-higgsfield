@@ -67,7 +67,7 @@ export function MediaPanel({ montage }: { montage: Montage }) {
       </div>
       <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-3">
         {media.map((item, index) => (
-          <li key={item.id} className="relative">
+          <li key={item.id} className="on-media relative">
             <MediaThumb
               media={item}
               className="aspect-square rounded-lg border"

@@ -82,9 +82,11 @@ All data is test data. No backwards compatibility is needed, and database migrat
 
 ## Themes
 
-- The app is dark only. A member picks a surface and an accent (`lib/theme.ts`), which `<html>` carries as `data-surface` and `data-accent`; the colors are in `app/globals.css`. It is a preference of the browser, applied by a script in the head before the first paint.
-- Use the color variables, never a fixed color, for anything that is part of the app. What shows how a file will look (the caption samples) has the fixed color that is written on the file.
-- A new surface sets every variable the others set. A new accent must be light enough to be read as text: at least 4.5:1 on `--secondary` of every surface, and under `--primary-foreground`.
+- A member picks light or dark, a surface and an accent (`lib/theme.ts`), which `<html>` carries as `data-mode`, `data-surface` and `data-accent`; the colors are in `app/globals.css`. It is a preference of the browser, applied by a script in the head before the first paint. Dark is the default.
+- Use the color variables, never `white`, `black` or a fixed color, for anything that is part of the app. What shows how a file will look (the caption samples) has the fixed color that is written on the file.
+- What lies on a picture or a video is dark in both modes: put `on-media` on the element that holds the picture, and everything in it keeps the dark palette, `dark:` included.
+- `bg-primary` is the accent with text on it. `text-`, `border-` and `fill-primary` are its ink, which is darker in light mode; use `bg-primary-ink` for a bar or a dot with nothing on it.
+- A new surface sets every variable the others set, once for each mode. A new accent needs an ink for light mode. Text must have at least 4.5:1 on `--secondary` of every surface.
 
 ## The assistant
 

@@ -31,7 +31,7 @@ function OneTapAppCard({
       onClick={() => onOpen(app)}
       className="group relative flex flex-col overflow-clip rounded-2xl border bg-card text-left outline-none transition-colors hover:border-primary/40 hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <div className="relative aspect-16/10 w-full overflow-clip bg-muted">
+      <div className="on-media relative aspect-16/10 w-full overflow-clip bg-muted">
         <Image
           src={app.image}
           alt={app.name}

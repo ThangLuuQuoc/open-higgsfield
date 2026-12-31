@@ -131,7 +131,7 @@ function EditForm({ draft }: { draft: DraftSettings<"video-edit"> }) {
           <ToggleGroupItem
             key={candidate.id}
             value={candidate.id}
-            className="relative h-28 flex-1 items-end justify-start overflow-clip rounded-[12px] border-2 border-transparent p-2.5 font-heading text-sm font-bold uppercase aria-pressed:border-primary aria-pressed:text-primary"
+            className="on-media relative h-28 flex-1 items-end justify-start overflow-clip rounded-[12px] border-2 border-transparent p-2.5 font-heading text-sm font-bold uppercase aria-pressed:border-primary aria-pressed:text-primary"
           >
             <Image
               src={candidate.image}

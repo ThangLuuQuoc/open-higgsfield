@@ -98,7 +98,7 @@ function RecentEdits({ videoTool }: { videoTool?: EditTool }) {
           <li key={job.id}>
             <Link
               href={editPath(job.outputs[0].key, videoTool)}
-              className="group relative block aspect-square overflow-clip rounded-xl border bg-black outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="group on-media relative block aspect-square overflow-clip rounded-xl border bg-black outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <Still file={job.outputs[0].key} />
               <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-linear-to-b from-transparent to-background/90 p-3 pt-10">

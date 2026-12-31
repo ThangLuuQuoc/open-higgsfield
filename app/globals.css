@@ -2,7 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+/*
+ * Dark is what the page is unless it is in light mode, and what lies on a
+ * picture (`on-media`) always is.
+ */
+@custom-variant dark (&:is(.dark:where(:not([data-mode="light"])) *, .on-media *));
+@custom-variant light (&:is([data-mode="light"] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -45,6 +50,11 @@
   --color-raised: var(--raised);
   --color-track: var(--track);
   --color-primary-shadow: var(--primary-shadow);
+  /* The accent where it is drawn on the page, not filled with text on it. */
+  --color-primary-ink: var(--primary-ink);
+  --text-color-primary: var(--primary-ink);
+  --border-color-primary: var(--primary-ink);
+  --fill-primary: var(--primary-ink);
   --color-subtle: var(--subtle);
   --color-soft: var(--soft);
   --color-faint: var(--faint);
@@ -58,31 +68,47 @@
 }
 
 /*
- * OpenStudio is dark only: the palette lives on :root, and <html> carries the
- * `dark` class so shadcn's `dark:` variants resolve against it.
+ * The palette lives on :root and is dark. <html> carries the `dark` class so
+ * shadcn's `dark:` variants resolve against it.
  *
- * A member picks a surface and an accent (`lib/theme.ts`), which <html> carries
- * as `data-surface` and `data-accent`. Every surface sets the same variables,
- * and so does every accent, so any two go together, and an element with one of
- * the attributes shows that theme, as the swatches in the menu do.
+ * A member picks light or dark, a surface and an accent (`lib/theme.ts`), which
+ * <html> carries as `data-mode`, `data-surface` and `data-accent`. Every surface
+ * sets the same variables in both modes, and so does every accent, so any three
+ * go together, and an element with the attributes shows that theme, as the
+ * swatches in the menu do.
+ *
+ * What lies on a picture or a video is dark in both modes: put `on-media` on the
+ * element that holds the picture, and everything in it keeps the dark palette.
  */
-:root {
+:root,
+[data-mode="dark"],
+[data-mode="light"] .on-media > * {
   color-scheme: dark;
   --foreground: #ffffff;
+  --destructive: oklch(0.704 0.191 22.216);
+  --primary-ink: var(--primary);
+}
+
+[data-mode="light"] {
+  color-scheme: light;
+  --destructive: oklch(0.55 0.23 27.325);
+}
+
+:root,
+[data-mode],
+[data-mode="light"] .on-media > * {
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
   --secondary-foreground: var(--foreground);
   --accent: var(--secondary);
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.704 0.191 22.216);
-  --ring: var(--primary);
-  --chart-1: var(--primary);
+  --ring: var(--primary-ink);
+  --chart-1: var(--primary-ink);
   --chart-2: var(--muted-foreground);
   --chart-3: var(--faint);
   --chart-4: var(--raised);
   --chart-5: var(--secondary);
-  --radius: 0.625rem;
   --sidebar: var(--panel);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
@@ -90,13 +116,18 @@
   --sidebar-accent: var(--secondary);
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
-  --sidebar-ring: var(--primary);
+  --sidebar-ring: var(--ring);
+}
+
+:root {
+  --radius: 0.625rem;
 }
 
 /* Surfaces: background < panel < card < muted < secondary < raised < track. */
 /* Text: foreground, then soft, subtle, muted-foreground and faint. */
 :root,
-[data-surface="studio"] {
+[data-surface="studio"],
+[data-mode="light"] .on-media > * {
   --background: #0b0c0e;
   --panel: #111214;
   --card: #16171a;
@@ -144,7 +175,63 @@
   --faint: oklch(0.6 0.044 257);
 }
 
-/* Accents are also the colour of text, so each is light enough to be read. */
+/* In light mode a card is the lightest; what is picked or raised is darker. */
+[data-mode="light"][data-surface="studio"] {
+  --foreground: #0b0c0e;
+  --background: #f6f6f7;
+  --panel: #fbfbfc;
+  --card: #ffffff;
+  --muted: #f2f2f4;
+  --secondary: #ebebee;
+  --raised: #e0e1e5;
+  --track: #d3d4d9;
+  --border: rgb(11 12 14 / 9%);
+  --input: rgb(11 12 14 / 16%);
+  --soft: #34363b;
+  --subtle: #4b4d53;
+  --muted-foreground: #63656c;
+  --faint: #7b7d85;
+}
+
+[data-mode="light"][data-surface="zinc"] {
+  --foreground: oklch(0.141 0.005 285.823);
+  --background: oklch(0.985 0 0);
+  --panel: oklch(1 0 0);
+  --card: oklch(1 0 0);
+  --muted: oklch(0.967 0.001 286.375);
+  --secondary: oklch(0.945 0.003 286.35);
+  --raised: oklch(0.92 0.004 286.32);
+  --track: oklch(0.871 0.006 286.286);
+  --border: oklch(0.92 0.004 286.32);
+  --input: oklch(0.871 0.006 286.286);
+  --soft: oklch(0.37 0.013 285.805);
+  --subtle: oklch(0.442 0.017 285.786);
+  --muted-foreground: oklch(0.52 0.016 285.938);
+  --faint: oklch(0.59 0.016 286);
+}
+
+[data-mode="light"][data-surface="slate"] {
+  --foreground: oklch(0.129 0.042 264.695);
+  --background: oklch(0.968 0.007 247.896);
+  --panel: oklch(0.984 0.003 247.858);
+  --card: oklch(1 0 0);
+  --muted: oklch(0.96 0.009 248);
+  --secondary: oklch(0.94 0.012 252);
+  --raised: oklch(0.915 0.016 254);
+  --track: oklch(0.869 0.022 252.894);
+  --border: oklch(0.915 0.014 255.508);
+  --input: oklch(0.869 0.022 252.894);
+  --soft: oklch(0.372 0.044 257.287);
+  --subtle: oklch(0.446 0.043 257.281);
+  --muted-foreground: oklch(0.52 0.046 257.417);
+  --faint: oklch(0.59 0.044 257);
+}
+
+/*
+ * An accent is filled with dark text on it (`--primary`), and drawn as text,
+ * icons and borders (`--primary-ink`). On dark the two are one colour; on light
+ * the ink is darker, so that it can be read.
+ */
 :root,
 [data-accent] {
   --primary-foreground: #0b0c0e;
@@ -190,9 +277,52 @@
   --primary: #0ce7fa;
 }
 
+[data-mode="light"][data-accent="lime"] {
+  --primary-ink: oklch(0.5 0.13 122);
+}
+
+[data-mode="light"][data-accent="silver"] {
+  --primary: oklch(0.21 0.006 285.885);
+  --primary-foreground: oklch(0.985 0 0);
+  --primary-ink: var(--primary);
+}
+
+/* Nearly black would not show on a picture. */
+[data-mode="light"][data-accent="silver"] .on-media > * {
+  --primary: oklch(0.92 0.004 286.32);
+  --primary-foreground: #0b0c0e;
+}
+
+[data-mode="light"][data-accent="indigo"] {
+  --primary-ink: oklch(0.5 0.21 270);
+}
+
+[data-mode="light"][data-accent="violet"] {
+  --primary-ink: oklch(0.53 0.24 303.9);
+}
+
+[data-mode="light"][data-accent="rose"] {
+  --primary-ink: oklch(0.55 0.21 16.439);
+}
+
+[data-mode="light"][data-accent="amber"] {
+  --primary-ink: oklch(0.53 0.13 60);
+}
+
+[data-mode="light"][data-accent="emerald"] {
+  --primary-ink: oklch(0.5 0.12 162.48);
+}
+
+[data-mode="light"][data-accent="cyan"] {
+  --primary-ink: oklch(0.505 0.1 212);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  [data-mode="light"] .on-media > * {
+    color: var(--foreground);
   }
   body {
     @apply bg-background text-foreground;

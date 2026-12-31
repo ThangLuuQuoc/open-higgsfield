@@ -74,7 +74,10 @@ function Tile({
     <li>
       <Link
         href={`${path}/${id}`}
-        className="group relative flex h-57.5 flex-col justify-end gap-1 overflow-clip rounded-xl border bg-card p-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className={cn(
+          "group relative flex h-57.5 flex-col justify-end gap-1 overflow-clip rounded-xl border bg-card p-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          cover && "on-media"
+        )}
       >
         {!cover ? (
           <Icon

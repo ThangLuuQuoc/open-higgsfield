@@ -95,7 +95,7 @@ export function PeopleGrid({
                 aria-pressed={picked}
                 disabled={adding !== null}
                 onClick={() => void pick(person)}
-                className="relative flex aspect-3/4 w-full flex-col justify-end overflow-clip rounded-xl border-2 border-transparent bg-black p-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-primary"
+                className="on-media relative flex aspect-3/4 w-full flex-col justify-end overflow-clip rounded-xl border-2 border-transparent bg-black p-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-primary"
               >
                 {element ? (
                   // Served through a signed redirect, which the image optimizer cannot follow.

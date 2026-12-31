@@ -1,7 +1,7 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
-import { PaletteIcon } from "lucide-react"
+import { MoonIcon, PaletteIcon, SunIcon } from "lucide-react"
 
 import {
   DropdownMenuLabel,
@@ -15,6 +15,7 @@ import {
 import {
   ACCENTS,
   DEFAULT_THEME,
+  MODES,
   SURFACES,
   THEME_KEY,
   parseTheme,
@@ -45,7 +46,10 @@ function pick(change: Partial<Theme>) {
   const theme = { ...read(), ...change }
   show(theme)
   try {
-    localStorage.setItem(THEME_KEY, `${theme.surface} ${theme.accent}`)
+    localStorage.setItem(
+      THEME_KEY,
+      `${theme.surface} ${theme.accent} ${theme.mode}`
+    )
   } catch {
     // Private windows may refuse; then it holds until the page is closed.
   }
@@ -65,7 +69,7 @@ function subscribe(listener: () => void) {
   }
 }
 
-/** Part of the account menu: the background and the accent of the app. */
+/** Part of the account menu: light or dark, the background and the accent. */
 export function ThemeMenu() {
   const theme = useSyncExternalStore(subscribe, read, () => DEFAULT_THEME)
 
@@ -78,6 +82,19 @@ export function ThemeMenu() {
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-44">
         <DropdownMenuRadioGroup
+          value={theme.mode}
+          onValueChange={(mode) => pick({ mode })}
+        >
+          <DropdownMenuLabel>Mode</DropdownMenuLabel>
+          {MODES.map(({ id, name }) => (
+            <DropdownMenuRadioItem key={id} value={id}>
+              {id === "light" ? <SunIcon /> : <MoonIcon />}
+              {name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuRadioGroup
           value={theme.surface}
           onValueChange={(surface) => pick({ surface })}
         >
@@ -86,6 +103,7 @@ export function ThemeMenu() {
             <DropdownMenuRadioItem key={id} value={id}>
               {/* The swatch is a small piece of the theme it stands for. */}
               <span
+                data-mode={theme.mode}
                 data-surface={id}
                 className="size-4 rounded-sm border border-input bg-linear-to-br from-background from-50% to-secondary to-50%"
               />
@@ -102,6 +120,7 @@ export function ThemeMenu() {
           {ACCENTS.map(({ id, name }) => (
             <DropdownMenuRadioItem key={id} value={id}>
               <span
+                data-mode={theme.mode}
                 data-accent={id}
                 className="size-4 rounded-full bg-primary"
               />

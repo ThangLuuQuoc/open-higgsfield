@@ -15,7 +15,7 @@ export function MediaThumb({
 }) {
   const url = fileUrl(media.file)
   return (
-    <span className={cn("relative block overflow-clip bg-black", className)}>
+    <span className={cn("on-media relative block overflow-clip bg-black", className)}>
       {isClip(media) ? (
         <video
           src={`${url}#t=0.1`}

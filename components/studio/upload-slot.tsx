@@ -73,7 +73,7 @@ export function UploadSlot({
     return (
       <div
         className={cn(
-          "relative flex items-end overflow-clip rounded-lg bg-black p-2",
+          "on-media relative flex items-end overflow-clip rounded-lg bg-black p-2",
           className
         )}
       >

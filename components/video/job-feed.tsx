@@ -66,7 +66,7 @@ function Steps({ current }: { current?: string }) {
             )}
           >
             {index < active && <CheckIcon aria-hidden="true" className="size-3" strokeWidth={3.5} />}
-            {index === active && <span className="size-2 rounded-full bg-primary" />}
+            {index === active && <span className="size-2 rounded-full bg-primary-ink" />}
           </span>
           {step}
         </li>
@@ -118,7 +118,7 @@ function JobFrame({ job }: { job: Job }) {
 
   if (job.status === "completed" && output) {
     return (
-      <div className={cn(frameClass, "group bg-black")}>
+      <div className={cn(frameClass, "group on-media bg-black")}>
         <button
           type="button"
           aria-label="Open video"

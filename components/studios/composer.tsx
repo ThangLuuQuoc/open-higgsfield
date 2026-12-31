@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 
 /** How a setting looks as a pill in a composer's bottom row. */
 export const pillSelectClass =
-  "w-auto gap-2 rounded-[9px] border-transparent text-xs data-[size=default]:h-8 dark:bg-secondary"
+  "w-auto gap-2 rounded-[9px] border-transparent text-xs bg-secondary data-[size=default]:h-8 dark:bg-secondary"
 
 /** A pill in the composer that is not a select. */
 export const pillClass =
@@ -42,7 +42,7 @@ export function Composer({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "relative mx-auto flex w-full max-w-230 gap-3 rounded-[20px] border border-white/10 bg-card p-3 shadow-[0_20px_60px_rgb(0_0_0/60%)] max-sm:flex-col sm:gap-3.5 sm:p-3.5",
+        "relative mx-auto flex w-full max-w-230 gap-3 rounded-[20px] border border-foreground/10 bg-card p-3 shadow-[0_20px_60px_rgb(0_0_0/60%)] light:shadow-[0_12px_40px_rgb(0_0_0/10%)] max-sm:flex-col sm:gap-3.5 sm:p-3.5",
         className
       )}
       {...props}

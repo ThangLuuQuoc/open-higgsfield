@@ -53,7 +53,7 @@ export default function CreateVideoPage() {
             >
               <div
                 aria-hidden="true"
-                className="relative flex h-59 flex-col items-center justify-center gap-2.5 overflow-clip rounded-[16px] border border-dashed border-white/16 bg-card"
+                className="relative flex h-59 flex-col items-center justify-center gap-2.5 overflow-clip rounded-[16px] border border-dashed border-foreground/16 bg-card"
               >
                 <span className="font-heading text-base/5 font-bold uppercase">
                   Add a frame
@@ -111,7 +111,7 @@ export default function CreateVideoPage() {
                 aria-hidden="true"
                 className="flex h-59 items-center justify-center overflow-clip rounded-[16px] bg-black"
               >
-                <div className="relative flex h-4/5 w-[86%] items-center justify-center overflow-clip rounded-xl border-3 border-foreground">
+                <div className="on-media relative flex h-4/5 w-[86%] items-center justify-center overflow-clip rounded-xl border-3 border-white">
                   <Image
                     src="/art/explore/video.jpg"
                     alt=""

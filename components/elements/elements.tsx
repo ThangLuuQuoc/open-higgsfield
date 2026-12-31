@@ -64,7 +64,7 @@ function ElementTile({ element }: { element: StudioElement }) {
     router.push(openDraft(kind, orgId, { prompt: `@${element.name} ` }))
 
   return (
-    <li className="relative aspect-square min-w-0 overflow-clip rounded-xl border bg-black">
+    <li className="on-media relative aspect-square min-w-0 overflow-clip rounded-xl border bg-black">
       <button
         type="button"
         aria-label={`Edit @${element.name}`}

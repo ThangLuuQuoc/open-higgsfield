@@ -81,7 +81,7 @@ function MediaTile({ job, index }: { job: Job; index: number }) {
       : settings.prompt || type
 
   return (
-    <li className={cn(tileClass, "bg-black")}>
+    <li className={cn(tileClass, "on-media bg-black")}>
       <button
         type="button"
         aria-label={`Open ${title}`}

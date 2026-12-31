@@ -93,7 +93,7 @@ export function VideoPlayer({
       ref={frame}
       data-paused={playing ? undefined : ""}
       className={cn(
-        "group/player relative overflow-clip bg-black [&:fullscreen]:rounded-none",
+        "group/player on-media relative overflow-clip bg-black [&:fullscreen]:rounded-none",
         className
       )}
     >

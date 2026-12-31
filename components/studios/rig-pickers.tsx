@@ -23,7 +23,7 @@ const chipClass =
   "flex h-8 min-w-0 items-center gap-1.75 rounded-full bg-secondary pr-3 pl-2.5 text-xs outline-none transition-colors hover:bg-raised focus-visible:ring-3 focus-visible:ring-ring/50"
 
 const dialogClass =
-  "flex flex-col gap-0 rounded-[18px] bg-card p-0 ring-white/10"
+  "flex flex-col gap-0 rounded-[18px] bg-card p-0 ring-foreground/10"
 
 function DialogBar({ title, description }: { title: string; description: string }) {
   return (

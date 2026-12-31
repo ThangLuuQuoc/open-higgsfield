@@ -132,14 +132,14 @@ export function MessageBox({
         void attach([...event.dataTransfer.files])
       }}
       className={cn(
-        "flex w-full flex-col gap-2 rounded-[20px] border border-white/10 bg-card p-3 shadow-[0_20px_60px_rgb(0_0_0/40%)]",
+        "flex w-full flex-col gap-2 rounded-[20px] border border-foreground/10 bg-card p-3 shadow-[0_20px_60px_rgb(0_0_0/40%)] light:shadow-[0_12px_40px_rgb(0_0_0/10%)]",
         className
       )}
     >
       {(files.length > 0 || uploading > 0) && (
         <ul aria-label="Pictures to send" className="flex flex-wrap gap-2">
           {files.map((file) => (
-            <li key={file.key} className="relative">
+            <li key={file.key} className="on-media relative">
               {/* A local preview of the member's own file; nothing to optimize. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img

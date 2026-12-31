@@ -143,7 +143,7 @@ export function GenerationCard({ job, name }: { job: Job; name?: string }) {
   }
 
   return (
-    <li className={cn(cardClass, "bg-black")}>
+    <li className={cn(cardClass, "on-media bg-black")}>
       <button
         type="button"
         aria-label={`Open ${title}`}

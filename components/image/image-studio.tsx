@@ -136,12 +136,12 @@ function JobTiles({ job }: { job: Job }) {
   }
 
   return job.outputs.map((output, index) => (
-    <li key={output.url} style={style} className={cn(tileClass, "group")}>
+    <li key={output.url} style={style} className={cn(tileClass, "group on-media")}>
       <button
         type="button"
         aria-label="Open image"
         onClick={() => setViewing(index)}
-        className="size-full cursor-zoom-in outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        className="block size-full cursor-zoom-in outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
       >
         {/* Served through a signed redirect, which the image optimizer cannot follow. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -228,7 +228,7 @@ function ImageForm({ draft }: { draft: DraftSettings<"image"> }) {
         </ScrollArea>
       )}
 
-      <div className="absolute inset-x-3 bottom-3 mx-auto flex max-w-230 gap-3 rounded-[20px] border border-white/10 bg-card p-3 max-sm:flex-col sm:inset-x-4 sm:bottom-7 sm:gap-3.5 sm:p-3.5 shadow-[0_20px_60px_rgb(0_0_0/60%)]">
+      <div className="absolute inset-x-3 bottom-3 mx-auto flex max-w-230 gap-3 rounded-[20px] border border-foreground/10 bg-card p-3 max-sm:flex-col sm:inset-x-4 sm:bottom-7 sm:gap-3.5 sm:p-3.5 shadow-[0_20px_60px_rgb(0_0_0/60%)] light:shadow-[0_12px_40px_rgb(0_0_0/10%)]">
         <div className="flex min-w-0 flex-1 flex-col gap-3.5">
           <div className="flex items-start gap-3">
             {attached.map((reference, index) => (
@@ -287,7 +287,7 @@ function ImageForm({ draft }: { draft: DraftSettings<"image"> }) {
                 description: candidate.description,
                 price: { credits: toCredits(candidate.usdPerImage) },
               }))}
-              className="w-auto gap-2 rounded-[9px] border-transparent text-xs data-[size=default]:h-8 dark:bg-secondary"
+              className="w-auto gap-2 rounded-[9px] border-transparent text-xs data-[size=default]:h-8 bg-secondary dark:bg-secondary"
             />
             <SaverSwitch />
             <OptionSelect
@@ -295,7 +295,7 @@ function ImageForm({ draft }: { draft: DraftSettings<"image"> }) {
               value={aspectRatio}
               onValueChange={setAspectRatio}
               options={IMAGE_ASPECT_RATIOS.map((value) => ({ value, label: value }))}
-              className="w-auto gap-2 rounded-[9px] border-transparent text-xs data-[size=default]:h-8 dark:bg-secondary"
+              className="w-auto gap-2 rounded-[9px] border-transparent text-xs data-[size=default]:h-8 bg-secondary dark:bg-secondary"
             />
             <div className="flex h-8 items-center gap-1 rounded-[9px] bg-secondary px-1 text-xs font-semibold">
               <Button

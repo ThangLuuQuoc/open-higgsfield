@@ -25,7 +25,7 @@ export function PresetCard({
   className,
 }: PresetCardProps) {
   const classes = cn(
-    "relative flex items-end overflow-clip rounded-[12px] border-2 border-transparent p-3 text-left outline-none transition-[filter] hover:brightness-110 focus-visible:ring-3 focus-visible:ring-ring/50",
+    "on-media relative flex items-end overflow-clip rounded-[12px] border-2 border-transparent p-3 text-left outline-none transition-[filter] hover:brightness-110 focus-visible:ring-3 focus-visible:ring-ring/50",
     selected && "border-primary",
     className
   )

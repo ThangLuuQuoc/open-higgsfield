@@ -360,7 +360,7 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
             <ToggleGroupItem
               key={candidate.id}
               value={candidate.id}
-              className="group/format relative h-auto min-w-0 flex-col items-start justify-end overflow-clip rounded-xl border-2 border-transparent p-3 text-left whitespace-normal aspect-3/4 aria-pressed:border-primary"
+              className="group/format on-media relative h-auto min-w-0 flex-col items-start justify-end overflow-clip rounded-xl border-2 border-transparent p-3 text-left whitespace-normal aspect-3/4 aria-pressed:border-primary"
             >
               <Image
                 src={formatImage(candidate.id)}
