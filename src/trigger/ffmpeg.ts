@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 
-import { CINEMA_MODEL } from "@/lib/catalog"
+import { FILM_FPS } from "@/lib/catalog"
 
 export const run = promisify(execFile)
 
@@ -12,7 +12,7 @@ export const run = promisify(execFile)
 export const FFMPEG = process.env.FFMPEG_PATH ?? "ffmpeg"
 const FFPROBE = process.env.FFPROBE_PATH ?? "ffprobe"
 
-export const FPS = CINEMA_MODEL.fps
+export const FPS = FILM_FPS
 export const SAMPLE_RATE = 48000
 
 type Size = { width: number; height: number }
@@ -90,6 +90,17 @@ export async function readSound(path: string) {
   const { sound, format } = await probe(path)
   const seconds = Number(sound?.duration ?? format?.duration) || 0
   return sound ? { path, mono: sound.channels === 1, seconds } : null
+}
+
+/** The very last picture of a clip, as a JPEG. */
+export async function lastFrame(path: string, folder: string) {
+  const frame = join(folder, "last.jpg")
+  await run(FFMPEG, [
+    ...["-v", "error", "-y", "-sseof", "-1", "-i", path],
+    // Every frame of the last second over the one before it.
+    ...["-map", "0:v:0", "-update", "1", "-q:v", "2", frame],
+  ])
+  return frame
 }
 
 /** The size most of the film was made in; the first shot decides a tie. */

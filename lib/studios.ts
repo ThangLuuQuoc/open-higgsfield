@@ -237,6 +237,8 @@ export const CINEMA_LIGHTING: readonly Choice[] = [
 ]
 
 /** The steps of a cinema shot, in order, as the task reports them. */
+export const STILL_STEPS = ["Drawing the still", "Saving"] as const
+
 export const CINEMA_STEPS = [
   "Writing the shot",
   "Generating your video",

@@ -21,6 +21,8 @@ export type StudioElement = {
   images: string[]
   /** Which of the ready-made people it was, see `lib/cast.ts`. */
   cast?: string | null
+  /** A character's voice, one of `VOICES`: the same in every shot. */
+  voice?: string | null
 }
 
 export const ELEMENT_NAME_MAX = 30

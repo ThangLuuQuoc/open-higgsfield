@@ -53,7 +53,11 @@ All data is test data. No backwards compatibility is needed, and database migrat
 ## Films
 
 - A film (`films` table, `lib/film.ts`) holds the script, the look all shots share, and the shots. It never holds a file: a take is an ordinary `cinema` generation with a `filmId` and a `shotId`, so it is in the library too and stays there when the film is deleted.
-- A shot uses its newest finished take unless it names one (`take`). `takesOf` decides that, in one place.
+- A shot uses its newest finished take unless it names one (`take`), and likewise its newest `still`. `listShots` decides that, and what the next take opens on, in one place.
+- A film has one model for all its shots (`look.model`, one of `STUDIO_MODELS`). Changing it goes through `onModel`, which brings the shape, the resolution and the lengths in line. The default is `FILM_MODEL`: it takes pictures of people, and a voice.
+- A `still` is a picture of a shot to look at before paying for the clip. It is drawn after the last still before it (`like`), so the same place and clothes come back.
+- What a take opens on is sent as an `opening`: a still, or the take before it when the shot `follows`. The browser only names the generation; `openShot` in `lib/films.ts` finds the file. For a take the task cuts out the last frame (`takeFrame` in `cinema-shot`) and keeps that instead of the clip.
+- A line is recorded in the voice of the character (`voice` on an element, one of `VOICES`) and given to the model to speak with, where the model has `takesVoice`; `voiceOf` decides. Such a model takes a voice only along with reference pictures and never with a pinned first frame, so there the opening is sent as the first reference picture. That is close but not exact: a second take that carried on opened about 10% nearer, whatever the prompt said. Without a voice the opening is pinned and the model makes up the voice.
 - Splitting a script (`storyboard`) and joining the takes (`film`) are generations as well, for the charge, the refund and the live progress. A `storyboard` has no files and is kept out of the library (`LIBRARY_KINDS`).
 - What is joined, how long it is and what it costs is read from the stored takes (`joinTakes` in `lib/films.ts`), never from the request.
 - `version` guards a film: a save over an older version is refused (409) and the screen shows what is stored. Anything that writes to a film raises it.

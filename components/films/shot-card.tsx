@@ -7,6 +7,7 @@ import {
   ArrowUpIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  LinkIcon,
   PlayIcon,
   SunIcon,
   Trash2Icon,
@@ -27,60 +28,71 @@ import { ComposerPrompt, pillSelectClass } from "@/components/studios/composer"
 import { RigPicker } from "@/components/studios/rig-pickers"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { CINEMA_MODEL } from "@/lib/catalog"
+import { Toggle } from "@/components/ui/toggle"
+import { FILM_MODEL, getStudioModel } from "@/lib/catalog"
 import {
   isOutdated,
   shotSettings,
+  stillSettings,
   type FilmLook,
   type FilmShot,
-  type takesOf,
+  type ListedShot,
+  type Made,
 } from "@/lib/film"
 import { editShot, moveShot, removeShot } from "@/lib/film-store"
-import { callElements, creditCost, type Job } from "@/lib/generation"
+import {
+  callElements,
+  creditCost,
+  voiceOf,
+  type Job,
+} from "@/lib/generation"
+import type { StudioElement } from "@/lib/mentions"
 import {
   CINEMA_APERTURES,
   CINEMA_FOCALS,
   CINEMA_LIGHTING,
   CINEMA_MOVEMENTS,
+  LIPSYNC_LINE_MAX,
+  lipsyncMaxChars,
 } from "@/lib/studios"
 
-type Takes = ReturnType<typeof takesOf>
-
-/** Steps through the takes of a shot; the one shown is the one the film uses. */
-function TakePicker({
-  shot,
-  takes,
-  take,
+/** Steps through the stills or takes of a shot; the film uses the one shown. */
+function VersionPicker({
+  name,
+  made: { all },
+  used,
+  onUse,
 }: {
-  shot: FilmShot
-  takes: Job[]
-  take: Job
+  name: "Still" | "Take"
+  made: Made
+  used: Job
+  /** Given nothing for the newest, which a shot uses unless told otherwise. */
+  onUse: (id: string | undefined) => void
 }) {
   // Newest first, but counted from the first one made.
-  const at = takes.indexOf(take)
-  const use = (index: number) =>
-    // The newest is what a shot uses unless told otherwise.
-    editShot(shot.id, { take: index === 0 ? undefined : takes[index].id })
+  const at = all.indexOf(used)
+  const use = (index: number) => onUse(index === 0 ? undefined : all[index].id)
 
   return (
     <div className="absolute bottom-2 left-2 flex h-7 items-center rounded-md bg-background/70 text-xs font-semibold tabular-nums">
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Earlier take"
-        disabled={at === takes.length - 1}
+        aria-label={`Earlier ${name.toLowerCase()}`}
+        disabled={at === all.length - 1}
         onClick={() => use(at + 1)}
       >
         <ChevronLeftIcon />
       </Button>
       <span aria-live="polite">
-        Take {takes.length - at} of {takes.length}
+        {name} {all.length - at} of {all.length}
       </span>
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Later take"
+        aria-label={`Later ${name.toLowerCase()}`}
         disabled={at === 0}
         onClick={() => use(at - 1)}
       >
@@ -90,19 +102,98 @@ function TakePicker({
   )
 }
 
-/** What there is of a shot: its take, its run, or room for one. */
+/** A still or a take, with what can be done with it. */
+function Result({
+  name,
+  number,
+  made,
+  used,
+  outdated,
+  onUse,
+}: {
+  name: "Still" | "Take"
+  number: number
+  made: Made
+  used: Job
+  outdated: boolean
+  onUse: (id: string | undefined) => void
+}) {
+  const [viewing, setViewing] = useState<number | null>(null)
+  const still = name === "Still"
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={
+          still ? `Open the still of shot ${number}` : `Play shot ${number}`
+        }
+        onClick={() => setViewing(0)}
+        className="absolute inset-0 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+      >
+        {still ? (
+          // Served through a signed redirect, which the image optimizer cannot follow.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={used.id}
+            src={used.outputs[0].url}
+            alt=""
+            className="size-full object-contain"
+          />
+        ) : (
+          <>
+            {/* The first frame as a still; the viewer does the playing. */}
+            <video
+              key={used.id}
+              src={`${used.outputs[0].url}#t=0.1`}
+              preload="metadata"
+              muted
+              playsInline
+              tabIndex={-1}
+              aria-hidden="true"
+              className="pointer-events-none size-full object-contain"
+            />
+            <span className="absolute top-1/2 left-1/2 flex size-11 -translate-1/2 items-center justify-center rounded-full bg-background/55 backdrop-blur-sm">
+              <PlayIcon className="size-4 translate-x-0.5 fill-current" />
+            </span>
+          </>
+        )}
+      </button>
+      {outdated && (
+        <Badge
+          variant="secondary"
+          className="pointer-events-none absolute top-2 left-2 bg-background/70"
+        >
+          Edited since
+        </Badge>
+      )}
+      {made.all.length > 1 && (
+        <VersionPicker name={name} made={made} used={used} onUse={onUse} />
+      )}
+      <TileButtons job={used} />
+      <MediaViewer job={used} index={viewing} onIndexChange={setViewing} />
+    </>
+  )
+}
+
+/** What there is of a shot: its still or its take, a run, or room for one. */
 function Screen({
   shot,
   look,
   number,
-  takes: { takes, take, pending, failed },
-}: {
-  shot: FilmShot
-  look: FilmLook
-  number: number
-  takes: Takes
-}) {
-  const [viewing, setViewing] = useState<number | null>(null)
+  stills,
+  takes,
+  follows,
+  waiting,
+  opening,
+}: ListedShot & { look: FilmLook; number: number }) {
+  /** Which of the two the member asked to see; else it is the newer one. */
+  const [picked, setPicked] = useState<{ still: boolean; of: number }>()
+  // Something new is shown, whatever was picked before it.
+  const made = stills.all.length + takes.all.length
+  const pending = takes.pending ?? stills.pending
+  const still = follows ? undefined : stills.used
+  const take = takes.used
 
   if (pending) {
     return (
@@ -114,7 +205,11 @@ function Screen({
               {lost ? "Lost the connection" : (step ?? "Starting")}
             </p>
             <p className="text-xs/4 text-muted-foreground">
-              {lost ? "Reload to check on it again." : "Takes a few minutes."}
+              {lost
+                ? "Reload to check on it again."
+                : takes.pending
+                  ? "Takes a few minutes."
+                  : "Takes about a minute."}
             </p>
           </>
         )}
@@ -122,57 +217,132 @@ function Screen({
     )
   }
 
-  if (!take) {
-    return failed ? (
+  const newer = still && take ? still.createdAt > take.createdAt : !take
+  const showStill =
+    still && (picked?.of === made ? picked.still || !take : newer)
+
+  if (showStill || take) {
+    return (
       <>
-        <TriangleAlertIcon
-          aria-hidden="true"
-          className="size-6 text-destructive"
-        />
-        <p className="line-clamp-4 text-xs/4.5 text-muted-foreground">
-          {failed.error} Your credits were refunded.
-        </p>
+        {showStill ? (
+          <Result
+            name="Still"
+            number={number}
+            made={stills}
+            used={still}
+            outdated={isOutdated(still, stillSettings(look, shot))}
+            onUse={(id) => editShot(shot.id, { still: id })}
+          />
+        ) : (
+          <Result
+            name="Take"
+            number={number}
+            made={takes}
+            used={take!}
+            outdated={isOutdated(take!, shotSettings(look, shot, opening))}
+            onUse={(id) => editShot(shot.id, { take: id })}
+          />
+        )}
+        {still && take && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setPicked({ still: !showStill, of: made })}
+            className="absolute right-2 bottom-2 h-7 bg-background/70 text-xs font-semibold"
+          >
+            {showStill ? "Show take" : "Show still"}
+          </Button>
+        )}
       </>
-    ) : (
-      <p className="text-xs/4.5 text-faint">Not shot yet</p>
     )
   }
 
-  return (
+  const failed = takes.failed ?? stills.failed
+  return failed ? (
     <>
-      <button
-        type="button"
-        aria-label={`Play shot ${number}`}
-        onClick={() => setViewing(0)}
-        className="absolute inset-0 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
-      >
-        {/* The first frame as a still; the viewer does the playing. */}
-        <video
-          key={take.id}
-          src={`${take.outputs[0].url}#t=0.1`}
-          preload="metadata"
-          muted
-          playsInline
-          tabIndex={-1}
-          aria-hidden="true"
-          className="pointer-events-none size-full object-contain"
-        />
-        <span className="absolute top-1/2 left-1/2 flex size-11 -translate-1/2 items-center justify-center rounded-full bg-background/55 backdrop-blur-sm">
-          <PlayIcon className="size-4 translate-x-0.5 fill-current" />
-        </span>
-      </button>
-      {isOutdated(take, look, shot) && (
-        <Badge
-          variant="secondary"
-          className="pointer-events-none absolute top-2 left-2 bg-background/70"
-        >
-          Edited since
-        </Badge>
-      )}
-      {takes.length > 1 && <TakePicker shot={shot} takes={takes} take={take} />}
-      <TileButtons job={take} />
-      <MediaViewer job={take} index={viewing} onIndexChange={setViewing} />
+      <TriangleAlertIcon
+        aria-hidden="true"
+        className="size-6 text-destructive"
+      />
+      <p className="line-clamp-4 text-xs/4.5 text-muted-foreground">
+        {failed.error} Your credits were refunded.
+      </p>
     </>
+  ) : (
+    <p className="text-xs/4.5 text-faint">
+      {waiting
+        ? `Opens on the last frame of shot ${number - 1}. Shoot that one first.`
+        : follows
+          ? `Opens on the last frame of shot ${number - 1}`
+          : "Not shot yet"}
+    </p>
+  )
+}
+
+/** Nobody says anything in the shot. */
+const NOBODY = "nobody"
+
+/** Who speaks in a shot, out of the characters its scene calls, and the words. */
+function Line({
+  shot,
+  look,
+  number,
+  called,
+}: {
+  shot: FilmShot
+  look: FilmLook
+  number: number
+  called: StudioElement[]
+}) {
+  const characters = called.filter(({ type }) => type === "character")
+  const speaker = characters.find(({ id }) => id === shot.speaker)
+  if (characters.length === 0 && !shot.line) return null
+
+  const { name, takesVoice } = getStudioModel(look.model)
+  const change = (values: Partial<FilmShot>) => editShot(shot.id, values)
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <OptionSelect
+          label={`Who speaks in shot ${number}`}
+          value={speaker?.id ?? NOBODY}
+          onValueChange={(id) =>
+            change(
+              id === NOBODY ? { speaker: undefined, line: "" } : { speaker: id }
+            )
+          }
+          options={[
+            { value: NOBODY, label: shot.line ? "Who says it?" : "No line" },
+            ...characters.map((one) => ({
+              value: one.id,
+              label: `${one.name} says`,
+            })),
+          ]}
+          className={pillSelectClass}
+        />
+        {(speaker || shot.line) && (
+          <Input
+            value={shot.line}
+            maxLength={Math.min(
+              LIPSYNC_LINE_MAX,
+              lipsyncMaxChars(shot.duration)
+            )}
+            placeholder="The words, as they are said"
+            aria-label={`Line of shot ${number}`}
+            onChange={(event) => change({ line: event.target.value })}
+            className="h-8 min-w-48 flex-1 rounded-[9px] text-[13px] md:text-[13px]"
+          />
+        )}
+      </div>
+      {speaker && look.audio && !(speaker.voice && takesVoice) && (
+        <p className="text-xs/4.5 text-muted-foreground">
+          {speaker.voice
+            ? `${name} makes up a voice for every shot. ${FILM_MODEL.name} keeps ${speaker.name}’s.`
+            : `Give ${speaker.name} a voice in Elements, and it is the same in every shot.`}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -180,32 +350,33 @@ function Screen({
 export function ShotCard({
   filmId,
   look,
-  shot,
   index,
   count,
-  takes,
-}: {
+  ...listed
+}: ListedShot & {
   filmId: string
   look: FilmLook
-  shot: FilmShot
   index: number
   /** How many shots the film has. */
   count: number
-  takes: Takes
 }) {
+  const { shot, stills, takes, follows, opening, waiting, like } = listed
   const number = index + 1
   const change = (values: Partial<FilmShot>) => editShot(shot.id, values)
   const mentions = useMentions(shot.prompt, (prompt) => change({ prompt }))
   const { settings, problem } = callElements(
-    shotSettings(look, shot),
+    shotSettings(look, shot, opening),
     mentions.called
   )
-  const ready = shot.prompt.trim() && !problem && !takes.pending
+  const still = callElements(stillSettings(look, shot, like), mentions.called)
+  // One at a time: the take opens on the still.
+  const free = shot.prompt.trim() && !takes.pending && !stills.pending
+  const film = { id: filmId, shotId: shot.id }
 
   return (
     <li className="flex gap-3.5 rounded-xl border bg-card p-3 max-md:flex-col">
       <div className="group relative flex aspect-video shrink-0 flex-col items-center justify-center gap-2 self-start overflow-clip rounded-lg border bg-black px-5 text-center max-md:w-full md:w-70 xl:w-80">
-        <Screen shot={shot} look={look} number={number} takes={takes} />
+        <Screen {...listed} look={look} number={number} />
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-2.5">
@@ -248,7 +419,18 @@ export function ShotCard({
         />
         {mentions.list}
         <CalledElements mentions={mentions} problem={problem} />
-        {takes.take && takes.failed && (
+        <Line
+          shot={shot}
+          look={look}
+          number={number}
+          called={mentions.called}
+        />
+        {follows && voiceOf(settings, mentions.called) && (
+          <p className="text-xs/4.5 text-muted-foreground">
+            With a voice to follow, the framing may shift a little at the cut.
+          </p>
+        )}
+        {takes.used && takes.failed && (
           <p className="text-xs/4.5 text-muted-foreground">
             The last try failed: {takes.failed.error} Your credits were
             refunded.
@@ -306,23 +488,48 @@ export function ShotCard({
             label={`Duration of shot ${number}`}
             value={shot.duration}
             onValueChange={(duration) => change({ duration })}
-            options={CINEMA_MODEL.durations.map((value) => ({
+            options={getStudioModel(look.model).durations.map((value) => ({
               value,
               label: `${value}s`,
             }))}
             className={pillSelectClass}
           />
-          <GenerateButton
-            inline
-            quiet={takes.take !== undefined}
-            label={takes.take ? "Reshoot" : "Shoot"}
-            settings={ready ? settings : null}
-            film={{ id: filmId, shotId: shot.id }}
-            estimate={creditCost(settings)}
-            // The new take is the one to use, once it is there.
-            onStarted={() => shot.take && change({ take: undefined })}
-            className="ml-auto items-end"
-          />
+          {index > 0 && (
+            <Toggle
+              size="sm"
+              pressed={shot.follows}
+              onPressedChange={(follows) => change({ follows })}
+              className="h-8 rounded-[9px] bg-secondary px-2.5 text-xs font-semibold text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-primary"
+            >
+              <LinkIcon />
+              Carry on from shot {index}
+            </Toggle>
+          )}
+          <div className="ml-auto flex flex-wrap items-start justify-end gap-2">
+            {!follows && (
+              <GenerateButton
+                inline
+                quiet
+                label={stills.used ? "New preview" : "Preview"}
+                settings={free && !still.problem ? still.settings : null}
+                film={film}
+                estimate={creditCost(still.settings)}
+                onStarted={() => shot.still && change({ still: undefined })}
+                className="items-end"
+              />
+            )}
+            <GenerateButton
+              inline
+              quiet={takes.used !== undefined}
+              label={takes.used ? "Reshoot" : "Shoot"}
+              settings={free && !problem && !waiting ? settings : null}
+              film={film}
+              estimate={creditCost(settings)}
+              // The new take is the one to use, once it is there.
+              onStarted={() => shot.take && change({ take: undefined })}
+              className="items-end"
+            />
+          </div>
         </div>
       </div>
     </li>

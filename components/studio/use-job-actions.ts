@@ -228,7 +228,9 @@ export function useJobActions(job: Job, index = 0) {
     })
   }
 
-  const recreate: JobAction | null = hasForm(settings.kind)
+  // A shot that opens on something of its film is made again there.
+  const filmed = settings.kind === "cinema" && settings.opening !== undefined
+  const recreate: JobAction | null = hasForm(settings.kind) && !filmed
     ? {
         label: "Recreate",
         icon: RefreshCwIcon,

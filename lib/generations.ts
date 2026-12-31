@@ -6,7 +6,7 @@ import { refund } from "@/lib/credits"
 import { getDb, isUuid, schema } from "@/lib/db"
 import type { GenerationRow } from "@/lib/db/schema"
 import { resolveElements } from "@/lib/elements"
-import { joinTakes, readFilmLink } from "@/lib/films"
+import { joinTakes, openShot, readFilmLink } from "@/lib/films"
 import { buildSettings, scriptProblem } from "@/lib/montage"
 import { MontageError, readMontageLink } from "@/lib/montages"
 import {
@@ -477,22 +477,30 @@ export async function parseRequest(
   if (kind === "montage" || kind === "montage-script") {
     return parseMontageRequest(orgId, kind, body, montage)
   }
-  const filmed = kind === "cinema" || kind === "storyboard" || kind === "film"
+  const filmed =
+    kind === "cinema" ||
+    kind === "still" ||
+    kind === "storyboard" ||
+    kind === "film"
   const link = filmed ? await readFilmLink(orgId, film) : null
   // Only a shot can also be made on its own.
-  if (!link && (kind === "storyboard" || kind === "film")) return null
+  if (!link && filmed && kind !== "cinema") return null
 
-  const settings =
+  let settings =
     link && kind === "film"
       ? await joinTakes(orgId, link.film, link.takes)
       : await parseSettings(orgId, body)
   if (!settings) return null
+  if (settings.kind === "cinema" && settings.opening) {
+    if (!link) return null
+    settings = await openShot(orgId, link.film.id, settings)
+  }
 
   const line = "source" in settings && (await lineOf(orgId, settings.source))
   return {
     settings,
     filmId: link?.film.id ?? null,
-    shotId: (kind === "cinema" && link?.shotId) || null,
+    shotId: ((kind === "cinema" || kind === "still") && link?.shotId) || null,
     montageId: null,
     origin: null,
     parentId: null,

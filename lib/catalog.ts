@@ -75,6 +75,8 @@ export type VideoModel = {
     resolutions?: readonly Resolution[]
     durations?: readonly number[]
   }
+  /** Takes a recorded voice next to reference images, and speaks with it. */
+  takesVoice?: boolean
   /** What each image it is given adds to the price. */
   usdPerInputImage?: number
   /** Frames per second of what it makes; an upscale is billed by the frame. */
@@ -210,6 +212,24 @@ const WAN_3: VideoModel = {
   usdPerSecond: byResolution({ "480p": 0.05, "720p": 0.1, "1080p": 0.2 }),
 }
 
+const HAPPYWAN: VideoModel = {
+  id: "alibaba/happywan",
+  name: "HappyWan",
+  vendor: "Alibaba",
+  description: "Takes people, frames and a voice to speak with",
+  // It makes any length from 2 to 45 seconds. Short ones are for quick cuts.
+  durations: [3, 5, 10, 15, 30],
+  aspectRatios: ASPECT_RATIOS,
+  resolutions: ["480p", "720p", "1080p"],
+  sizes: { "480p": "832x480" },
+  frames: "start-and-end",
+  adaptiveRatio: true,
+  references: { max: 10, tag: (position) => `Image ${position}` },
+  takesVoice: true,
+  fps: 24,
+  usdPerSecond: byResolution({ "480p": 0.05, "720p": 0.1, "1080p": 0.2 }),
+}
+
 export const VIDEO_MODELS: readonly VideoModel[] = [
   {
     id: "bytedance/seedance-2.6",
@@ -231,6 +251,7 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
   SEEDANCE_2_5,
   VEO_3_1_FAST,
   WAN_3,
+  HAPPYWAN,
   {
     id: "spacexai/grok-imagine-video-1.5",
     name: "Grok Imagine 1.5",
@@ -336,16 +357,22 @@ export function getRetouchVideoModel(id: unknown) {
 
 // -------------------------------------------------------------- studios
 
-/** Seedance behind the films of Cinema Studio, which mix no models. */
-export const CINEMA_MODEL = STUDIO_MODEL
 /**
  * What a shot or an ad can be made with: models that take pictures of people
  * and products as references. Seedance turns down people who look real, so
  * there have to be others.
  */
 export const STUDIO_MODELS: readonly VideoModel[] = developing
-  ? [STUDIO_MODEL, WAN_3, KLING_4]
-  : [STUDIO_MODEL, KLING_4, WAN_3]
+  ? [STUDIO_MODEL, WAN_3, HAPPYWAN, KLING_4]
+  : [STUDIO_MODEL, KLING_4, WAN_3, HAPPYWAN]
+
+/**
+ * What a film opens with: the one that keeps a face, a frame and a voice from
+ * one shot to the next. A film is made on one model, whichever it is.
+ */
+export const FILM_MODEL = HAPPYWAN
+/** Frames a second of everything that is cut together here. */
+export const FILM_FPS = 24
 
 /** What to change to for a picture of a person: it was seen to take them. */
 export const PEOPLE_MODEL = WAN_3
@@ -549,6 +576,18 @@ export function nearestRatio<Ratio extends string>(
 ) {
   const off = (ratio: Ratio) => Math.abs(Math.log(ratioOf(ratio) / shape))
   return ratios.reduce((best, ratio) => (off(ratio) < off(best) ? ratio : best))
+}
+
+/**
+ * Draws the still a shot of a film opens on. It puts no mark in the picture,
+ * which would then be in the clip as well.
+ */
+export const STILL_MODEL: ImageModel = {
+  ...IMAGE_MODELS[0],
+  // As large as a clip needs to open on, and cheaper than 2K.
+  imageSize: "1K",
+  // The picture is 0.0336; what the model thinks before it came to the rest.
+  usdPerImage: 0.0425,
 }
 
 /** How many reference images a member can attach for a model. */
@@ -770,7 +809,7 @@ export type Voice = {
 export const VOICES: readonly Voice[] = [
   { id: "21m00Tcm4TlvDq8ikWAM", name: "Rachel", gender: "Female", tone: "Calm narrator", color: "#d1fe17" },
   { id: "EXAVITQu4vr4xnSDxMaL", name: "Bella", gender: "Female", tone: "Soft and warm", color: "#ff7ab6" },
-  { id: "MF3mGyEYCl7XYWbV6V6O", name: "Elli", gender: "Female", tone: "Bright and young", color: "#5ec8ff" },
+  { id: "cgSgspJ2msm6clMCkdW9", name: "Jessica", gender: "Female", tone: "Bright and young", color: "#5ec8ff" },
   { id: "AZnzlk1XvdvUeBnXmlld", name: "Domi", gender: "Female", tone: "Confident", color: "#ffb347" },
   { id: "pNInz6obpgDQGcFmaJgB", name: "Adam", gender: "Male", tone: "Deep narrator", color: "#9d8cff" },
   { id: "ErXwobaYiN019PkySvjV", name: "Antoni", gender: "Male", tone: "Friendly", color: "#4be3a4" },

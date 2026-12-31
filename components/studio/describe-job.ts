@@ -82,6 +82,22 @@ export function describeJob(job: Job) {
       ],
     }
   }
+  if (settings.kind === "still") {
+    return {
+      title: "Still",
+      type: "Still of a film",
+      ratio: settings.aspectRatio,
+      details: [
+        {
+          label: "Model",
+          value: getImageModel(settings.model)?.name ?? settings.model,
+        },
+        { label: "Aspect ratio", value: settings.aspectRatio },
+        ...elements,
+        created,
+      ],
+    }
+  }
   if (settings.kind === "product") {
     const { model, mode, scene, aspectRatio, count } = settings
     return {
@@ -124,6 +140,9 @@ export function describeJob(job: Job) {
           : []),
         { label: "Duration", value: `${settings.duration}s` },
         { label: "Resolution", value: settings.resolution },
+        ...(settings.kind === "cinema" && settings.line
+          ? [{ label: "Line", value: settings.line.text }]
+          : []),
         ...elements,
         created,
       ],

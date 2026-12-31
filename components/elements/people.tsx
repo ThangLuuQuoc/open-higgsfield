@@ -197,9 +197,12 @@ export function PeopleButton({
 /** Says so before a model is paid to turn a picture of somebody away. */
 export function PeopleNotice({
   model,
+  switchTo = PEOPLE_MODEL,
   onSwitch,
 }: {
   model: VideoModel
+  /** The model to offer in its place. */
+  switchTo?: VideoModel
   /** Given a model that takes people, when this form has one. */
   onSwitch?: (id: string) => void
 }) {
@@ -211,10 +214,10 @@ export function PeopleNotice({
       {onSwitch ? (
         <button
           type="button"
-          onClick={() => onSwitch(PEOPLE_MODEL.id)}
+          onClick={() => onSwitch(switchTo.id)}
           className="font-semibold text-primary outline-none focus-visible:underline"
         >
-          Use {PEOPLE_MODEL.name}
+          Use {switchTo.name}
         </button>
       ) : (
         "Pick another model for them."

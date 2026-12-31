@@ -215,6 +215,42 @@ export async function joinTakes(
 }
 
 /**
+ * Gives a shot the picture it opens on: a still of this film, or the take
+ * whose last frame the task will take. Throws `FilmError` when that is gone.
+ */
+export async function openShot(
+  orgId: string,
+  filmId: string,
+  settings: CinemaSettings
+): Promise<CinemaSettings> {
+  const { from, id } = settings.opening!
+  const [made] = await getDb()
+    .select({ outputs: generations.outputs })
+    .from(generations)
+    .where(
+      and(
+        eq(generations.id, id),
+        eq(generations.orgId, orgId),
+        eq(generations.filmId, filmId),
+        eq(generations.kind, from === "still" ? "still" : "cinema"),
+        eq(generations.status, "completed"),
+        isNull(generations.removedAt)
+      )
+    )
+  const file = made?.outputs[0]?.key
+  if (!file) {
+    throw new FilmError(
+      from === "still"
+        ? "The still this shot opens on was just removed. Check the film and try again."
+        : "The shot before this one was just removed. Check the film and try again."
+    )
+  }
+  return from === "still"
+    ? { ...settings, startFrame: file }
+    : { ...settings, follows: file }
+}
+
+/**
  * Puts the shots a script was split into in its film and settles the
  * generation, together or not at all. They replace the shots that were there;
  * a title the member wrote stays.

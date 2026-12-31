@@ -53,6 +53,8 @@ function describe(settings: GenerationSettings) {
       return `Voiceover · ${getSpeechModel(settings.model)!.name}`
     case "cinema":
       return "Cinema Studio"
+    case "still":
+      return "Cinema Studio · Still"
     case "lipsync":
       return `Lipsync Studio · ${getLipsyncModel(settings.model)!.name}`
     case "marketing":

@@ -71,6 +71,8 @@ export const elements = pgTable(
     images: jsonb().$type<string[]>().notNull(),
     /** The ready-made person it was saved from; an organization has each once. */
     cast: text(),
+    /** The voice a character speaks with, one of `VOICES`. */
+    voice: text(),
     /** The member who made it. */
     createdBy: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

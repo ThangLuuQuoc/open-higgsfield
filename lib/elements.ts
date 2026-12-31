@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { and, asc, count, eq, isNull } from "drizzle-orm"
 
 import { castImage, type CastMember } from "@/lib/cast"
+import { getVoice } from "@/lib/catalog"
 import { getDb, schema } from "@/lib/db"
 import { callElements, type GenerationSettings } from "@/lib/generation"
 import {
@@ -38,6 +39,7 @@ const columns = {
   description: elements.description,
   images: elements.images,
   cast: elements.cast,
+  voice: elements.voice,
 }
 
 /** What a member wants to save, checked; or what is wrong with it. */
@@ -76,7 +78,16 @@ export function parseElement(
   )
   if (!usable) return { problem: "Use JPEG or PNG pictures." }
 
-  return { type: type.id, name, description, images: images as string[] }
+  // Only somebody can speak.
+  const voice =
+    type.id === "character" ? getVoice(String(input.voice))?.id : undefined
+  return {
+    type: type.id,
+    name,
+    description,
+    images: images as string[],
+    voice: voice ?? null,
+  }
 }
 
 /** The organization's characters, places and products, by name. */
@@ -188,6 +199,7 @@ export async function castElement(
           description: member.description,
           images: [upload],
           cast: member.id,
+          voice: member.speech,
         })
       } catch (error) {
         // Two members can ask at once: the second gets what the first saved.

@@ -7,12 +7,13 @@ import {
 import {
   ASPECT_RATIOS,
   CAPTIONS_MAX_SECONDS,
-  CINEMA_MODEL,
+  DEFAULT_SPEECH_MODEL,
   EDIT_CLIP_SECONDS,
   EDIT_MAX_REFERENCES,
   EDIT_MODEL,
   EDIT_MODES,
   FILL_MODEL,
+  FILM_FPS,
   IMAGE_ASPECT_RATIOS,
   IMAGE_MAX_COUNT,
   IMAGE_UPSCALE,
@@ -39,6 +40,7 @@ import {
   joinUsd,
   lipsyncDurations,
   REFRAME_RESOLUTIONS,
+  STILL_MODEL,
   toCredits,
   upscaleTargets,
   type AspectRatio,
@@ -98,6 +100,7 @@ export const GENERATION_KINDS = [
   "image",
   "audio",
   "cinema",
+  "still",
   "lipsync",
   "marketing",
   "product",
@@ -168,11 +171,17 @@ export type AudioSettings = {
   voice: string
 }
 
+/**
+ * What a shot of a film opens on: a still drawn for it, or the last frame of
+ * the take before it. Named by the generation that made it.
+ */
+export type Opening = { from: "still" | "take"; id: string }
+
 /** Cinema Studio: a scene, and the rig it is shot on. Ids from `lib/studios`. */
 export type CinemaSettings = {
   kind: "cinema"
   prompt: string
-  /** Unset for a shot of a film, and for shots from before there was a choice. */
+  /** Unset for shots from before there was a choice. */
   model?: string
   genre: string
   camera: string
@@ -187,6 +196,34 @@ export type CinemaSettings = {
   audio: boolean
   /** File key of the pinned first frame. */
   startFrame?: string
+  /** For a shot of a film. Its picture is then the `startFrame`. */
+  opening?: Opening
+  /**
+   * File key of the take it carries on from. Gone, and its last frame the
+   * `startFrame`, once the task has taken that frame from it.
+   */
+  follows?: string
+  /** What is said, and by which of the called characters. */
+  line?: { speaker: string; text: string }
+  /** The characters, places and products the prompt calls with @. */
+  elements?: StudioElement[]
+}
+
+/** Cinema Studio: the picture a shot of a film can open on, to look at first. */
+export type StillSettings = {
+  kind: "still"
+  /** The scene of the shot. */
+  prompt: string
+  model: string
+  genre: string
+  camera: string
+  lens: string
+  focal: string
+  aperture: string
+  lighting: string
+  aspectRatio: AspectRatio
+  /** File key of a still from earlier in the film, to stay close to. */
+  like?: string
   /** The characters, places and products the prompt calls with @. */
   elements?: StudioElement[]
 }
@@ -458,6 +495,7 @@ export type GenerationSettings =
   | ImageSettings
   | AudioSettings
   | CinemaSettings
+  | StillSettings
   | LipsyncSettings
   | MarketingSettings
   | ProductSettings
@@ -517,6 +555,19 @@ export function editDuration(clipDuration: number) {
 }
 
 /**
+ * The voice the line of a shot is recorded in before it is filmed: that of the
+ * character who says it, on a model that can be given one. Otherwise the model
+ * makes up a voice, another one every time.
+ */
+export function voiceOf(
+  { model, audio, line }: CinemaSettings,
+  called: StudioElement[]
+) {
+  if (!line || !audio || !getStudioModel(model).takesVoice) return undefined
+  return called.find(({ id }) => id === line.speaker)?.voice ?? undefined
+}
+
+/**
  * Provider cost of a generation in USD, from list prices. Pinned to the
  * request, so it can be shown before generating and charged when it starts.
  */
@@ -555,16 +606,22 @@ export function estimateUsd(settings: GenerationSettings) {
         imagesOf(settings.elements).length
       return drawingUsd(model, settings.count, images)
     }
+    case "still": {
+      const images =
+        (settings.like ? 1 : 0) + imagesOf(settings.elements).length
+      return drawingUsd(STILL_MODEL, 1, images)
+    }
     // One cent covers the direction step of the two studios that have one.
-    case "cinema":
+    case "cinema": {
+      const { duration, resolution, audio, line, elements = [] } = settings
+      const recorded = voiceOf(settings, elements) ? line!.text.length : 0
       return (
-        settings.duration *
-          getStudioModel(settings.model).usdPerSecond(
-            settings.resolution,
-            settings.audio
-          ) +
+        duration *
+          getStudioModel(settings.model).usdPerSecond(resolution, audio) +
+        recorded * getSpeechModel(DEFAULT_SPEECH_MODEL)!.usdPerChar +
         0.01
       )
+    }
     case "lipsync":
       return (
         settings.duration *
@@ -678,7 +735,7 @@ export function clipOf(settings: GenerationSettings): Clip | null {
       return settings.clip ?? null
     case "montage": {
       const { duration, resolution } = settings
-      return { duration, resolution, fps: CINEMA_MODEL.fps }
+      return { duration, resolution, fps: FILM_FPS }
     }
     default:
       return null
@@ -705,6 +762,7 @@ export function upscaleSettings(
 
   if (
     made.kind === "image" ||
+    made.kind === "still" ||
     made.kind === "product" ||
     made.kind === "image-retouch"
   ) {
@@ -739,7 +797,10 @@ export function upscaleSettings(
 }
 
 /** What a prompt can call elements into, and how many images that leaves. */
-function referenceLimits(settings: GenerationSettings) {
+function referenceLimits(
+  settings: GenerationSettings,
+  called: StudioElement[]
+) {
   switch (settings.kind) {
     case "image": {
       const { name, maxReferences } = getImageModel(settings.model)!
@@ -751,10 +812,22 @@ function referenceLimits(settings: GenerationSettings) {
       const pinned = Boolean(settings.startFrame)
       return { name, limits, attached: 0, pinned }
     }
+    case "still": {
+      const { name, maxReferences } = getImageModel(settings.model)!
+      const attached = settings.like ? 1 : 0
+      return { name, limits: { max: maxReferences }, attached, pinned: false }
+    }
     case "cinema": {
       const { name, references: limits } = getStudioModel(settings.model)
-      const pinned = Boolean(settings.startFrame)
-      return { name, limits, attached: 0, pinned }
+      if (!settings.opening) {
+        const pinned = Boolean(settings.startFrame)
+        return { name, limits, attached: 0, pinned }
+      }
+      // A voice only goes along with reference images, so there the opening is
+      // one of those. A pinned opening shows everybody already.
+      return voiceOf(settings, called)
+        ? { name, limits, attached: 1, pinned: false }
+        : null
     }
     case "video-edit": {
       const { name, references: limits } = EDIT_MODEL
@@ -808,7 +881,18 @@ function elementProblem(settings: GenerationSettings, called: StudioElement[]) {
   ) {
     return "Pick a person, or call one of your characters with @."
   }
-  const model = referenceLimits(settings)
+  if (settings.kind === "cinema" && settings.line) {
+    const { line, audio, duration } = settings
+    const speaker = called.find(({ id }) => id === line.speaker)
+    if (speaker?.type !== "character") {
+      return "Call whoever says the line with @ in the scene."
+    }
+    if (!audio) return "Turn the sound on to have a line spoken."
+    if (line.text.length > lipsyncMaxChars(duration)) {
+      return `That line is too long for ${duration} seconds. Shorten it, or make the shot longer.`
+    }
+  }
+  const model = referenceLimits(settings, called)
   if (!model || called.length === 0) return null
 
   const { name, attached, pinned } = model
@@ -846,9 +930,15 @@ export function callElements<Settings extends GenerationSettings>(
   settings: Settings,
   called: StudioElement[]
 ): { settings: Settings; problem: string | null } {
-  const model = referenceLimits(settings)
+  const model = referenceLimits(settings, called)
   const problem = elementProblem(settings, called)
-  if (!model || problem || called.length === 0) return { settings, problem }
+  if (problem || called.length === 0) return { settings, problem }
+  if (!model) {
+    // Their names are still needed, and what is known about them.
+    return settings.kind === "cinema"
+      ? { settings: { ...settings, elements: fitImages(called, 0) }, problem }
+      : { settings, problem }
+  }
 
   const elements = fitImages(called, model.limits.max - model.attached)
   return { settings: { ...settings, elements }, problem }
@@ -896,6 +986,13 @@ export function mapFiles(
       return {
         ...settings,
         startFrame: optional(settings.startFrame),
+        follows: optional(settings.follows),
+        elements: called(settings.elements),
+      }
+    case "still":
+      return {
+        ...settings,
+        like: optional(settings.like),
         elements: called(settings.elements),
       }
     case "lipsync":
@@ -1009,6 +1106,7 @@ export function isEditable(seconds: unknown): seconds is number {
  * Every file it points at must pass `owns`, so one organization cannot
  * reference another's. Upscales are not taken here: see `upscaleSettings`.
  * Nor are joined films and montages: see `joinTakes` and `buildSettings`.
+ * A shot that has an `opening` is not given its picture here: see `openShot`.
  * Neither is what the prompt calls with @: see `callElements`.
  */
 export function parseGenerationSettings(
@@ -1134,6 +1232,9 @@ export function parseGenerationSettings(
       if (typeof audio !== "boolean") return null
       const startFrame = input.startFrame ? image(input.startFrame) : undefined
       if (startFrame === null || refusesFrames(model, [startFrame])) return null
+      const opening = readOpening(input.opening)
+      const line = readLine(input.line)
+      if (opening === null || line === null) return null
 
       return {
         kind: "cinema",
@@ -1150,7 +1251,40 @@ export function parseGenerationSettings(
         aspectRatio: aspectRatio as AspectRatio,
         resolution: resolution as Resolution,
         audio,
-        startFrame,
+        startFrame: opening ? undefined : startFrame,
+        opening,
+        line,
+      }
+    }
+
+    case "still": {
+      const prompt = text(input.prompt, 4000)
+      const picks = {
+        genre: findChoice(CINEMA_GENRES, input.genre),
+        camera: findChoice(CINEMA_CAMERAS, input.camera),
+        lens: findChoice(CINEMA_LENSES, input.lens),
+        focal: findChoice(CINEMA_FOCALS, input.focal),
+        aperture: findChoice(CINEMA_APERTURES, input.aperture),
+        lighting: findChoice(CINEMA_LIGHTING, input.lighting),
+      }
+      if (!prompt || Object.values(picks).some((pick) => !pick)) return null
+      const aspectRatio = input.aspectRatio as AspectRatio
+      if (!ASPECT_RATIOS.includes(aspectRatio)) return null
+      const like = input.like ? image(input.like) : undefined
+      if (like === null) return null
+
+      return {
+        kind: "still",
+        prompt,
+        model: STILL_MODEL.id,
+        genre: picks.genre!.id,
+        camera: picks.camera!.id,
+        lens: picks.lens!.id,
+        focal: picks.focal!.id,
+        aperture: picks.aperture!.id,
+        lighting: picks.lighting!.id,
+        aspectRatio,
+        like,
       }
     }
 
@@ -1424,6 +1558,25 @@ export function parseGenerationSettings(
   }
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+/** What a shot opens on; undefined when nothing was asked, null when malformed. */
+function readOpening(value: unknown): Opening | null | undefined {
+  if (value === undefined) return undefined
+  const { from, id } = (value ?? {}) as Body
+  if (from !== "still" && from !== "take") return null
+  return typeof id === "string" && UUID.test(id) ? { from, id } : null
+}
+
+/** What is said in a shot, read the same way. */
+function readLine(value: unknown): CinemaSettings["line"] | null {
+  if (value === undefined) return undefined
+  const { speaker, text: said } = (value ?? {}) as Body
+  const line = text(said, LIPSYNC_LINE_MAX)
+  if (typeof speaker !== "string" || !UUID.test(speaker) || !line) return null
+  return { speaker, text: line }
+}
+
 /** What a new person, background or light is made from; null when nothing says. */
 function readChange(
   input: Body,
@@ -1447,6 +1600,7 @@ export const TASK_IDS = {
   image: "generate-image",
   audio: "generate-speech",
   cinema: "cinema-shot",
+  still: "draw-still",
   lipsync: "lipsync-video",
   marketing: "marketing-ad",
   product: "product-photo",

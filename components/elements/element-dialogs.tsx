@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react"
 
+import { OptionSelect } from "@/components/studio/option-select"
 import { UploadSlot } from "@/components/studio/upload-slot"
 import { Button } from "@/components/ui/button"
 import {
@@ -20,6 +21,7 @@ import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { VOICES } from "@/lib/catalog"
 import { deleteElement, saveElement } from "@/lib/element-store"
 import {
   ELEMENT_DESCRIPTION_MAX,
@@ -46,6 +48,9 @@ const HINTS: Record<ElementType, { pictures: string; description: string }> = {
     description: "A 30 ml glass bottle with a gold dropper",
   },
 }
+
+/** Leaves the voice to whatever model films the character. */
+const ANY_VOICE = "any"
 
 /** What every video model that takes pictures can read. */
 async function checkPicture(file: File) {
@@ -81,6 +86,7 @@ function ElementForm({
       storedFile(key)
     )
   )
+  const [voice, setVoice] = useState(element?.voice ?? ANY_VOICE)
   const [uploading, setUploading] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -95,7 +101,16 @@ function ElementForm({
     try {
       const images = pictures.map((upload) => upload.key)
       onSaved(
-        await saveElement({ type, name, description, images }, element?.id)
+        await saveElement(
+          {
+            type,
+            name,
+            description,
+            images,
+            voice: type === "character" && voice !== ANY_VOICE ? voice : null,
+          },
+          element?.id
+        )
       )
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "That did not work.")
@@ -207,6 +222,27 @@ function ElementForm({
           className="max-h-28 resize-none placeholder:text-faint"
         />
       </div>
+
+      {type === "character" && (
+        <div className="flex flex-col gap-2">
+          <OptionSelect
+            stacked
+            label="Voice"
+            value={voice}
+            onValueChange={setVoice}
+            options={[
+              { value: ANY_VOICE, label: "Any that fits" },
+              ...VOICES.map(({ id, name, gender, tone }) => ({
+                value: id,
+                label: `${name} · ${gender}, ${tone.toLowerCase()}`,
+              })),
+            ]}
+          />
+          <p className="text-xs/4.5 text-muted-foreground">
+            In a film they say every line with this voice.
+          </p>
+        </div>
+      )}
 
       {error && (
         <p role="alert" className="text-xs/4.5 text-destructive">

@@ -15,6 +15,8 @@ export type CastMember = {
   description: string
   /** The voice of Lipsync Studio that suits them. */
   voice: (typeof LIPSYNC_VOICES)[number]["id"]
+  /** The one of `VOICES` they speak with in a film; each has their own. */
+  speech: string
 }
 
 export const CAST: readonly CastMember[] = [
@@ -24,6 +26,7 @@ export const CAST: readonly CastMember[] = [
     about: "Vietnamese, 20s",
     description: "A cheerful Vietnamese woman in her twenties.",
     voice: "bright",
+    speech: "cgSgspJ2msm6clMCkdW9", // Jessica
   },
   {
     id: "minh",
@@ -31,6 +34,7 @@ export const CAST: readonly CastMember[] = [
     about: "Vietnamese, 20s",
     description: "An easygoing Vietnamese man in his twenties.",
     voice: "friendly",
+    speech: "ErXwobaYiN019PkySvjV", // Antoni
   },
   {
     id: "mai",
@@ -38,6 +42,7 @@ export const CAST: readonly CastMember[] = [
     about: "Vietnamese, 40s",
     description: "A warm Vietnamese woman in her forties.",
     voice: "warm",
+    speech: "EXAVITQu4vr4xnSDxMaL", // Bella
   },
   {
     id: "long",
@@ -45,6 +50,7 @@ export const CAST: readonly CastMember[] = [
     about: "Vietnamese, 50s",
     description: "A calm Vietnamese man in his fifties.",
     voice: "deep",
+    speech: "pNInz6obpgDQGcFmaJgB", // Adam
   },
   {
     id: "yuna",
@@ -52,6 +58,7 @@ export const CAST: readonly CastMember[] = [
     about: "Korean, 20s",
     description: "A poised Korean woman in her twenties.",
     voice: "bright",
+    speech: "AZnzlk1XvdvUeBnXmlld", // Domi
   },
   {
     id: "kenji",
@@ -59,6 +66,7 @@ export const CAST: readonly CastMember[] = [
     about: "Japanese, 30s",
     description: "A thoughtful Japanese man in his thirties.",
     voice: "friendly",
+    speech: "TxGEqnHWrfWFTfGW9XjX", // Josh
   },
   {
     id: "emma",
@@ -66,6 +74,7 @@ export const CAST: readonly CastMember[] = [
     about: "European, 30s",
     description: "A relaxed European woman in her thirties.",
     voice: "warm",
+    speech: "21m00Tcm4TlvDq8ikWAM", // Rachel
   },
   {
     id: "marcus",
@@ -73,6 +82,7 @@ export const CAST: readonly CastMember[] = [
     about: "American, 40s",
     description: "A confident Black American man in his forties.",
     voice: "deep",
+    speech: "VR6AewLTigWG4xSOukaG", // Arnold
   },
 ]
 

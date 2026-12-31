@@ -149,6 +149,11 @@ export function copyReference(
   return copyFile(key, `${prefix}ref-${index}`)
 }
 
+/** Where a picture taken from what a generation works from is kept with it. */
+export function frameKey(generation: { id: string; orgId: string }) {
+  return `${generationPrefix(generation.orgId, generation.id)}ref-frame.jpg`
+}
+
 /** Gives an element its own copy of a picture, for the same reason. */
 export function copyElementImage(
   key: string,

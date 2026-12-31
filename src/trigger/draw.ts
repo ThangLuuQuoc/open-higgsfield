@@ -2,7 +2,11 @@ import { generateImage, generateText } from "ai"
 import { AbortTaskRunError } from "@trigger.dev/sdk"
 import { log } from "./log"
 
-import { getImageModel, type ImageAspectRatio } from "@/lib/catalog"
+import {
+  getImageModel,
+  type ImageAspectRatio,
+  type ImageModel,
+} from "@/lib/catalog"
 import type { GeneratedFile } from "@/src/trigger/shared"
 
 export type Drawing = {
@@ -12,6 +16,8 @@ export type Drawing = {
   /** The pictures it works from, in the order the text counts them. */
   references: Uint8Array[]
   aspectRatio: `${number}:${number}`
+  /** Another size than the model's own, where it takes one. */
+  imageSize?: ImageModel["imageSize"]
 }
 
 /**
@@ -63,7 +69,8 @@ export async function drawImages(
   drawing: Drawing,
   count = 1
 ): Promise<GeneratedFile[]> {
-  const { imageSize, sizes } = getImageModel(drawing.model) ?? {}
+  const { imageSize: usual, sizes } = getImageModel(drawing.model) ?? {}
+  const imageSize = usual && (drawing.imageSize ?? usual)
   if (imageSize) {
     return Promise.all(
       Array.from({ length: count }, () => draw(drawing, imageSize))
