@@ -14,6 +14,7 @@ import {
 } from "@/lib/catalog"
 import type { MontageScriptSettings, MontageSettings } from "@/lib/generation"
 import { parseProduct, type ProductFacts } from "@/lib/product"
+import { parseSample, type Sample } from "@/lib/sample"
 import {
   LIPSYNC_CHARS_PER_SECOND,
   MARKETING_ASPECT_RATIOS,
@@ -38,6 +39,8 @@ export type MontageLine = {
   mediaId: string | null
   /** Who says it: the voiceover, or the clip with the sound it came with. */
   sound: "voice" | "clip"
+  /** The beat of the sample it stands for: how long that is, how it is shot. */
+  like?: { seconds: number; shot: string }
 }
 
 export type MontageMusic = { file: string; name: string; volume: number }
@@ -69,6 +72,8 @@ export type Montage = {
   brief: string
   /** What its page says about the product, when it came from a link. */
   product: ProductFacts | null
+  /** An ad whose rhythm the script follows. */
+  sample: Sample | null
   media: MontageMedia[]
   /** The script. The first line is the opening. */
   lines: MontageLine[]
@@ -112,6 +117,7 @@ export const NEW_MONTAGE: Omit<Montage, "id" | "version"> = {
   title: "",
   brief: "",
   product: null,
+  sample: null,
   media: [],
   lines: [],
   openings: [],
@@ -174,9 +180,10 @@ function versionSeconds(
 
 /** What a script, or other openings for one, cannot be written without. */
 export function scriptProblem(
-  { media, lines }: Pick<Montage, "media" | "lines">,
+  { media, lines, sample }: Pick<Montage, "media" | "lines" | "sample">,
   part: MontageScriptSettings["part"]
 ) {
+  if (part === "sample") return sample ? null : "Add a video ad first."
   if (media.length === 0) return "Add a clip or a photo first."
   if (part === "openings" && !lines.some(({ text }) => text.trim())) {
     return "Write the script first."
@@ -298,7 +305,14 @@ function parseLine(value: unknown): MontageLine | null {
   if (!isId(id) || said === null) return null
   if (mediaId !== null && !isId(mediaId)) return null
   if (sound !== "voice" && sound !== "clip") return null
-  return { id, text: said, mediaId, sound }
+  const line: MontageLine = { id, text: said, mediaId, sound }
+  if (value.like === undefined) return line
+  if (!isRecord(value.like)) return null
+  const { seconds } = value.like
+  const shot = text(value.like.shot, 300)
+  if (shot === null || typeof seconds !== "number" || !(seconds > 0))
+    return null
+  return { ...line, like: { seconds, shot } }
 }
 
 /**
@@ -321,6 +335,11 @@ export function parseMontage(
   if (title === null || brief === null || !Number.isInteger(version))
     return null
   if (body.product !== null && !product) return null
+  // A page opened before there were samples does not send one.
+  const sample = body.sample
+    ? parseSample(body.sample, (file) => kept(file, /./))
+    : null
+  if (body.sample && !sample) return null
 
   const media = list(
     body.media,
@@ -376,6 +395,7 @@ export function parseMontage(
     title,
     brief,
     product,
+    sample,
     media,
     lines,
     openings,

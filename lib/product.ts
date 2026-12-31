@@ -7,7 +7,7 @@ export type ProductFacts = {
   url?: string
 }
 
-/** What `/api/products` answers with. */
+/** What `/api/products` answers with, and what screenshots give. */
 export type ImportedProduct = {
   product: ProductFacts
   /** File keys of the photos found on the page, the main one first. */
@@ -21,6 +21,9 @@ export const PRODUCT_NAME_MAX = 150
 export const PRODUCT_ABOUT_MAX = 1500
 /** How many photos are taken from a page. An ad uses fewer of them. */
 export const PRODUCT_PHOTOS_MAX = 6
+
+/** How many screenshots of one product are read together. */
+export const PRODUCT_SCREENS_MAX = 4
 
 const LINK_MAX = 2000
 

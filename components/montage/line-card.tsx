@@ -184,6 +184,11 @@ export function LineCard({
           aria-label={`Words of ${label}`}
           className="min-h-12"
         />
+        {line.like && (
+          <p className="text-xs/4.5 text-faint">
+            In the sample, {line.like.seconds.toFixed(1)}s: {line.like.shot}
+          </p>
+        )}
         {problem && (
           <p className="text-xs/4.5 text-muted-foreground">{problem}</p>
         )}

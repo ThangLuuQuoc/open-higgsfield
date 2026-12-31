@@ -6,6 +6,7 @@ import { PlusIcon, XIcon } from "lucide-react"
 import { LineCard } from "@/components/montage/line-card"
 import { CardPanel, LookPanel } from "@/components/montage/look-panel"
 import { MediaPanel } from "@/components/montage/media-panel"
+import { SamplePanel } from "@/components/montage/sample-panel"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
 import { RunStatus } from "@/components/studio/run-status"
@@ -37,6 +38,7 @@ import {
   type MontageScriptSettings,
 } from "@/lib/generation"
 import { StartError } from "@/lib/jobs"
+import { isWatched } from "@/lib/sample"
 import {
   MONTAGE_BRIEF_MAX,
   MONTAGE_LENGTHS,
@@ -68,6 +70,15 @@ const headingClass = "font-heading text-lg/5.5 font-bold uppercase"
 /** Letters of the other openings; the one in the script is A. */
 const LETTERS = ["B", "C"]
 
+/** Has the sample watched, from what the server has. */
+const WATCH: MontageScriptSettings = {
+  kind: "montage-script",
+  prompt: "",
+  part: "sample",
+  // Only a whole script has a length.
+  seconds: MONTAGE_LENGTHS[0],
+}
+
 /** Generates from what the server has, so the last change goes there first. */
 function savedFirst(settings: GenerationSettings) {
   return async () => {
@@ -80,7 +91,7 @@ function savedFirst(settings: GenerationSettings) {
 function Brief({ montage }: { montage: Montage }) {
   const [seconds, setSeconds] = useState<number>(25)
   const [replacing, setReplacing] = useState(false)
-  const { brief, lines, openings, media } = montage
+  const { brief, lines, openings, media, sample } = montage
   const settings: MontageScriptSettings = {
     kind: "montage-script",
     prompt: brief,
@@ -110,16 +121,23 @@ function Brief({ montage }: { montage: Montage }) {
             className="min-h-18"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <OptionSelect
-              label="Length of the ad"
-              value={seconds}
-              onValueChange={setSeconds}
-              options={MONTAGE_LENGTHS.map((value) => ({
-                value: value as number,
-                label: `About ${value}s`,
-              }))}
-              className={pillSelectClass}
-            />
+            {isWatched(sample) ? (
+              <p className="text-xs/4.5 text-muted-foreground">
+                Follows the sample: {sample.beats.length} lines in about{" "}
+                {Math.round(sample.seconds)}s.
+              </p>
+            ) : (
+              <OptionSelect
+                label="Length of the ad"
+                value={seconds}
+                onValueChange={setSeconds}
+                options={MONTAGE_LENGTHS.map((value) => ({
+                  value: value as number,
+                  label: `About ${value}s`,
+                }))}
+                className={pillSelectClass}
+              />
+            )}
             {media.length === 0 && (
               <p className="text-xs/4.5 text-muted-foreground">
                 Add clips or photos first: the script is written for them.
@@ -370,6 +388,19 @@ function Editor({
 
         <div className="flex min-w-0 flex-col gap-7">
           <fieldset disabled={writing} className={lockedClass}>
+            <SamplePanel
+              montage={montage}
+              watch={
+                <GenerateButton
+                  inline
+                  label="Find its rhythm"
+                  settings={WATCH}
+                  prepare={savedFirst(WATCH)}
+                  montage={{ id: montage.id }}
+                  className="items-end"
+                />
+              }
+            />
             <Brief montage={montage} />
           </fieldset>
           {script?.status === "error" && hidden !== script.id && (

@@ -152,6 +152,7 @@ export function describeJob(job: Job) {
   if (
     settings.kind === "storyboard" ||
     settings.kind === "ad-ideas" ||
+    settings.kind === "product-read" ||
     settings.kind === "montage-script"
   ) {
     const title =
@@ -159,7 +160,9 @@ export function describeJob(job: Job) {
         ? "Storyboard"
         : settings.kind === "ad-ideas"
           ? "Ad scripts"
-          : "Montage script"
+          : settings.kind === "product-read"
+            ? "Product from a screenshot"
+            : "Montage script"
     return {
       title,
       type: title,

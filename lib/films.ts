@@ -85,10 +85,11 @@ export async function listFilms(orgId: string): Promise<FilmCard[]> {
   })
 }
 
-/** Starts an empty film. */
+/** Starts a film, empty but for its script. */
 export async function createFilm(
   orgId: string,
-  createdBy: string
+  createdBy: string,
+  script = ""
 ): Promise<Film> {
   const db = getDb()
   const [{ total }] = await db
@@ -106,7 +107,7 @@ export async function createFilm(
       orgId,
       createdBy,
       title: "",
-      script: "",
+      script,
       look: NEW_LOOK,
       shots: [],
     })

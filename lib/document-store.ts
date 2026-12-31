@@ -42,8 +42,14 @@ type Open<Document> = {
 }
 
 /** Sends a change of the list. Rejects with a readable message. */
-async function send(path: string, method: string) {
-  const response = await fetch(path, { method }).catch(() => null)
+async function send(path: string, method: string, body?: object) {
+  const response = await fetch(path, {
+    method,
+    ...(body && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  }).catch(() => null)
   const result = await response?.json().catch(() => null)
   if (!response?.ok) {
     throw new Error(result?.error ?? "That did not work. Try again.")
@@ -291,8 +297,9 @@ export function createDocumentStore<
   }
 
   /** Starts an empty one and returns its id. */
-  async function create(): Promise<string> {
-    return (await send(url, "POST"))[name].id
+  /** Starts a new one, empty or with what its API lets it start from. */
+  async function create(start?: object): Promise<string> {
+    return (await send(url, "POST", start))[name].id
   }
 
   async function remove(id: string) {

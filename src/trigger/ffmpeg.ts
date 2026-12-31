@@ -110,6 +110,32 @@ export async function lastFrame(path: string, folder: string) {
   return frame
 }
 
+/** When the picture changes at once, in seconds, as far as can be measured. */
+export async function findCuts(path: string): Promise<number[]> {
+  const { stdout } = await run(FFMPEG, [
+    ...["-v", "error", "-i", path, "-an"],
+    // In full colour: of anything else only the brightness is compared.
+    ...[
+      "-vf",
+      "scale=320:-2,format=rgb24,select='gt(scene,0.3)',metadata=print:file=-",
+    ],
+    ...["-f", "null", "-"],
+  ])
+  return [...stdout.matchAll(/pts_time:([\d.]+)/g)].map(([, at]) => Number(at))
+}
+
+/** A clip small enough to send along with a question about it. */
+export async function shrinkClip({ path }: Clip, to: string) {
+  await run(FFMPEG, [
+    ...["-v", "error", "-y", "-i", path, "-map", "0:v:0", "-map", "0:a:0?"],
+    ...["-vf", "scale=480:480:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=10"],
+    ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "30"],
+    ...["-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "1", "-b:a", "48k"],
+    ...["-movflags", "+faststart", to],
+  ])
+  return to
+}
+
 /** The size most of the film was made in; the first shot decides a tie. */
 export function frameSize(clips: Clip[]): Size {
   const frames = new Map<string, number>()

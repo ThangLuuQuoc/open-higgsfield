@@ -33,7 +33,7 @@ export function Montages() {
       empty={{
         title: "Your own footage, cut into an ad",
         description:
-          "Add the clips and photos you have. A script is written for them, a voice reads it, and they are cut together with captions and music.",
+          "Add the clips and photos you have. A script is written for them, a voice reads it, and they are cut together with captions and music. It can follow the rhythm of an ad you like.",
       }}
     />
   )

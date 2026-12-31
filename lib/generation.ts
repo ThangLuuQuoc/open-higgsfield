@@ -22,6 +22,8 @@ import {
   assumedSize,
   captionsUsd,
   getStudioModel,
+  PRODUCT_READ_USD,
+  SAMPLE_USD,
   SOUNDTRACK_USD,
   SOUND_MODELS,
   SPEECH_MAX_CHARS,
@@ -60,7 +62,12 @@ import {
 } from "@/lib/mentions"
 import { MONTAGE_BRIEF_MAX, MONTAGE_LENGTHS } from "@/lib/montage"
 import { getPreset } from "@/lib/presets"
-import { parseProduct, type AdIdea, type ProductFacts } from "@/lib/product"
+import {
+  PRODUCT_SCREENS_MAX,
+  parseProduct,
+  type AdIdea,
+  type ProductFacts,
+} from "@/lib/product"
 import {
   LIGHTS,
   RETOUCH_MAX_REFERENCES,
@@ -109,6 +116,7 @@ export const GENERATION_KINDS = [
   "storyboard",
   "film",
   "ad-ideas",
+  "product-read",
   "image-retouch",
   "video-retouch",
   "soundtrack",
@@ -358,6 +366,17 @@ export type AdIdeasSettings = {
   ideas?: AdIdea[]
 }
 
+/** Marketing: a product made out from screenshots of a shop's app or page. */
+export type ProductReadSettings = {
+  kind: "product-read"
+  /** Its name, once it is known. */
+  prompt: string
+  /** File keys of the screenshots. Deleted once they were read. */
+  screens: string[]
+  /** What they say, once read. The photos cut out of them are the outputs. */
+  product?: ProductFacts
+}
+
 /** The editing room: one thing changed about an image. */
 export type ImageRetouchSettings = {
   kind: "image-retouch"
@@ -442,8 +461,9 @@ export type MontageScriptSettings = {
   kind: "montage-script"
   /** What the member wants from the ad; may be empty. */
   prompt: string
-  part: "all" | "openings"
-  /** How long the ad should last. */
+  /** A whole script, other openings for one, or the rhythm of the sample. */
+  part: "all" | "openings" | "sample"
+  /** How long the ad should last. With a sample, that decides. */
   seconds: number
 }
 
@@ -506,6 +526,7 @@ export type GenerationSettings =
   | StoryboardSettings
   | FilmSettings
   | AdIdeasSettings
+  | ProductReadSettings
   | ImageRetouchSettings
   | VideoRetouchSettings
   | SoundtrackSettings
@@ -652,8 +673,11 @@ export function estimateUsd(settings: GenerationSettings) {
     // A few pages of text through the same model as the direction step.
     case "storyboard":
     case "ad-ideas":
-    case "montage-script":
       return 0.01
+    case "montage-script":
+      return settings.part === "sample" ? SAMPLE_USD : 0.01
+    case "product-read":
+      return PRODUCT_READ_USD
     case "film":
       return joinUsd(settings.duration, settings.resolution)
     case "image-retouch": {
@@ -1034,6 +1058,8 @@ export function mapFiles(
       return { ...settings, clips: settings.clips.map(change) }
     case "ad-ideas":
       return { ...settings, products: settings.products.map(change) }
+    case "product-read":
+      return { ...settings, screens: settings.screens.map(change) }
     case "image-retouch":
       return {
         ...settings,
@@ -1414,6 +1440,13 @@ export function parseGenerationSettings(
       }
     }
 
+    case "product-read": {
+      const screens = images(input.screens, PRODUCT_SCREENS_MAX)
+      return screens && screens.length > 0
+        ? { kind: "product-read", prompt: "", screens }
+        : null
+    }
+
     case "image-retouch": {
       const prompt = text(input.prompt, 4000)
       const source = image(input.source)
@@ -1530,7 +1563,8 @@ export function parseGenerationSettings(
     case "montage-script": {
       const prompt = text(input.prompt, MONTAGE_BRIEF_MAX)
       const { part, seconds } = input
-      if (prompt === null || (part !== "all" && part !== "openings"))
+      if (prompt === null) return null
+      if (part !== "all" && part !== "openings" && part !== "sample")
         return null
       if (!(MONTAGE_LENGTHS as readonly unknown[]).includes(seconds))
         return null
@@ -1614,6 +1648,7 @@ export const TASK_IDS = {
   storyboard: "storyboard",
   film: "join-film",
   "ad-ideas": "ad-ideas",
+  "product-read": "read-product",
   "image-retouch": "retouch-image",
   "video-retouch": "retouch-video",
   soundtrack: "mix-sound",

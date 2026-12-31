@@ -17,12 +17,13 @@ Cập nhật 2026-12-31. File này để mở dự án ở máy khác là làm t
 | 7B. Montage và phụ đề | Ghép clip, ảnh của shop thành quảng cáo có lời đọc, phụ đề, nhạc và thẻ kết; phụ đề cho video bất kỳ | Đã xong |
 | 8. Phim liền mạch | Ảnh xem trước cho từng cảnh, nối tiếp từ khung cuối cảnh trước, giọng cố định cho nhân vật | Đã xong |
 | 9. Trợ lý sáng tạo | Trò chuyện để lên kế hoạch, duyệt giá rồi tạo ảnh, video, quảng cáo, giọng đọc | Đã dựng, đã thử thật vài lượt |
+| 10. Quảng cáo theo mẫu | Lấy nhịp của một video mẫu để viết quảng cáo cho sản phẩm của shop; đọc sản phẩm từ ảnh chụp màn hình | Đã dựng, đã thử thật một lượt |
 
 Để sau: Canvas, thanh toán online (hiện super-admin đặt gói cho từng tổ chức).
 
 Không làm: nhân bản giọng nói và huấn luyện khuôn mặt, vì AI Gateway không có và dự án không dùng SDK riêng của nhà cung cấp.
 
-**Cách làm:** mỗi lần một giai đoạn, hỏi trước khi bắt đầu giai đoạn mới. AGENTS.md yêu cầu thiết kế trên Paper trước khi làm giao diện. Giai đoạn 1 đến 5, 7A, 7B, 8 và 9 được phép dựng thẳng bằng shadcn, giai đoạn mới cần hỏi lại.
+**Cách làm:** mỗi lần một giai đoạn, hỏi trước khi bắt đầu giai đoạn mới. AGENTS.md yêu cầu thiết kế trên Paper trước khi làm giao diện. Giai đoạn 1 đến 5, 7A, 7B, 8, 9 và 10 được phép dựng thẳng bằng shadcn, giai đoạn mới cần hỏi lại.
 
 ## Chưa kiểm chứng
 
@@ -46,15 +47,17 @@ Các điểm cần nhớ hoặc còn phải xem:
 - **Trợ lý**: đã thử thật và đã làm một ảnh, một clip, một giọng đọc từ kế hoạch. Chưa bấm tạo quảng cáo, ảnh sản phẩm hay người nói từ kế hoạch, chưa thử với link có ảnh sản phẩm thật.
 - **Giá ảnh của Nano Banana 3**: ảnh 1K ghi 0,0336 USD nhưng lần chạy thật hết 0,044 USD vì model tính cả phần suy nghĩ. Giá ảnh xem trước đã theo số này; giá ảnh 2K trong Image Studio chưa đo lại.
 - **Giá Seedream 5.5**: ngoài 0,035 USD mỗi ảnh còn khoảng 0,008 USD cho mỗi ảnh đưa vào. Bảng giá của Gateway không ghi khoản này, con số suy ra từ số dư và khớp cả ba lần đo. Seedream 4.5 có thể cũng vậy, chưa đo.
-- **Đọc link sản phẩm**: đã đọc được trang thật của vài cửa hàng. Shopee không đọc được vì trang chỉ hiện nội dung trong trình duyệt; khi đó phải tự thêm ảnh và mô tả.
+- **Đọc link sản phẩm**: đã đọc được trang thật của vài cửa hàng. Shopee không đọc được vì trang chỉ hiện nội dung trong trình duyệt; khi đó dùng ảnh chụp màn hình (giai đoạn 10).
+- **Quảng cáo theo mẫu và đọc ảnh chụp màn hình**: đã chạy thật một lượt (xem giai đoạn 10). Chưa thử: ảnh chụp thật từ Shopee hay TikTok Shop (ảnh đã thử là tự ghép), video mẫu do người khác quay, mẫu dài gần 60 giây (ước tính tốn khoảng 0,02 USD, bằng mức đang thu), mẫu không có lời, bước Make it a film cho tới lúc quay.
 
 ## Đã cố ý để lại
 
 - **Trợ lý:** phim nhiều cảnh, montage và phòng chỉnh sửa; clip và tệp âm thanh làm đầu vào; chia sẻ cuộc trò chuyện với người khác trong tổ chức; tự làm tiếp bước sau khi bước trước xong.
 - **Phim:** hiệu ứng chuyển cảnh, chèn clip hoặc ảnh từ ngoài phim, nhiều người nói trong một cảnh, giọng cố định trên model khác ngoài HappyWan.
-- **Product Studio:** đọc ảnh chụp màn hình Shopee hoặc TikTok để lấy sản phẩm; đổi trang phục cho clip có sẵn.
+- **Product Studio:** đổi trang phục cho clip có sẵn.
 - **Montage:** tự hạ nhạc khi có giọng nói, chọn đoạn nào của clip dài, hiệu ứng chuyển cảnh, phông chữ và logo của shop, lịch sử nhiều bản kịch bản.
-- **Marketing:** làm lại theo một quảng cáo mẫu, đọc trang chỉ hiện nội dung bằng JavaScript.
+- **Marketing:** đọc trang chỉ hiện nội dung bằng JavaScript.
+- **Quảng cáo theo mẫu:** lấy video mẫu từ link TikTok hoặc YouTube (chỉ nhận tệp tải lên), sửa tay từng nhịp, ép clip dài đúng bằng nhịp mẫu.
 - **Đổi khung video:** ghép nền mờ bằng FFmpeg, miễn phí. Đã thử nhờ Seedance vẽ tiếp phần ngoài khung ba lần, không lần nào kín khung.
 - **Phòng chỉnh sửa:** tô vùng trên video (chưa thấy model nào trên Gateway nhận), tẩy bớt nét cọ (hiện có hoàn tác và xoá hết), so sánh hai phiên bản cạnh nhau.
 - **Âm thanh:** tải tệp nhạc của mình lên, tự hạ nhạc khi có giọng nói, cắt đoạn nhạc, tách riêng nhạc và lời của video.
@@ -99,6 +102,16 @@ Các điểm cần nhớ hoặc còn phải xem:
   - Tên cuộc trò chuyện bị cắt giữa chữ.
   - Ảnh tìm được trong thư viện ở câu trước không được nhắc lại, nên khi sửa kế hoạch trợ lý bỏ mất ảnh. Giờ mỗi kế hoạch cũ kèm tên ảnh nó dùng.
   - Kế hoạch ghi 9:16 nhưng clip mở đầu bằng ảnh 4:3 nên ra 4:3. Giờ kế hoạch ghi đúng khung của ảnh, và trợ lý phải nói trước hoặc đề nghị làm lại ảnh dọc.
+
+## Giai đoạn 10: đã dựng, đã thử thật một lượt
+
+- **Quảng cáo theo mẫu (trong Montage):** tải lên một video quảng cáo 5 đến 60 giây, Gemini 3.8 Flash xem và chia thành từng nhịp (mở đầu, vấn đề, sản phẩm, bằng chứng, ưu đãi, kêu gọi), mỗi nhịp có số giây, tác dụng và cách quay. Mốc thời gian được chỉnh theo chỗ cắt cảnh đo bằng FFmpeg. Bấm viết kịch bản thì mỗi nhịp ra một câu, độ dài vừa số giây của nhịp đó, gắn với clip hoặc ảnh của shop gần giống nhất. Mỗi câu ghi lại mẫu quay thế nào để shop quay theo.
+- **Chỉ lấy nhịp:** model được dặn không ghi lại lời, tên, giá, gương mặt hay nhạc của video mẫu, và model viết kịch bản không được xem video mẫu.
+- **Make it a film:** đưa các nhịp sang một phim mới trong Cinema Studio, dùng khi shop chưa có clip. Gọi sản phẩm và nhân vật bằng `@` ở đó.
+- **Đọc ảnh chụp màn hình:** dán (Ctrl+V) hoặc chọn 1 đến 4 ảnh chụp ở ô link sản phẩm, trong Marketing Studio và Montage. Claude Haiku 5.5 đọc tên, mô tả và chỉ chỗ ảnh sản phẩm để cắt ra. Giá 1 credit. Đọc xong thì bản sao kèm theo lượt đọc bị xoá, tệp tải lên gốc tự xoá sau một ngày. Giá bán và khuyến mãi không được lấy vì hay đổi.
+- Thẻ kết im lặng của video mẫu không tính là một nhịp, vì Montage có thẻ kết riêng.
+- Loại generation mới là `product-read`; `montage-script` có thêm phần `sample`. Migration `0012`.
+- **Thử thật (31/12/2026), hết 0,024 USD:** mẫu là quảng cáo hộp quà 14,5 giây dựng trước đó, sản phẩm là gói cà phê đọc từ ảnh chụp. Nhịp nhận ra 5,0 / 3,0 / 2,4 / 1,6 giây, khớp bốn câu gốc; video mới cắt ở 3,4 / 2,6 / 3,0 / 1,2 giây. Đọc ảnh chụp 0,0007 USD, xem mẫu 0,007 đến 0,009 USD, viết lời 0,0008 USD, dựng 480p 0,006 USD. Ba lỗi lộ ra và đã sửa: ô đọc ảnh chụp không biết khi nào xong, ảnh cắt dính nút của app, thẻ kết của mẫu bị viết thành một câu.
 
 ## Chọn model trên AI Gateway
 
@@ -147,7 +160,7 @@ Nút "Saver" ở Video, Image, Audio (Voice), Cinema, Marketing, Lipsync, Produc
 3. Tạo `.env.local` theo README. File này không nằm trong git, nên phải điền lại khoá ở máy mới.
 4. Đổi `project` trong `trigger.config.ts` sang dự án Trigger.dev của bạn. Giá trị hiện tại là dự án thử nghiệm của máy đang phát triển.
 5. Kho lưu tệp phải truy cập được từ Internet, vì nhà cung cấp model tải ảnh tham chiếu từ đó.
-6. Chạy `npm run db:migrate` rồi `npm run dev`. Database cũ cần thêm các migration từ `0003` đến `0011`. Muốn có database và kho tệp ngay trên máy thì điền `LOCAL_DB_PASSWORD` cùng các biến `AWS_*` vào `.env.local`, rồi chạy `docker compose -f docker-compose.dev.yml --env-file .env.local up -d`.
+6. Chạy `npm run db:migrate` rồi `npm run dev`. Database cũ cần thêm các migration từ `0003` đến `0012`. Muốn có database và kho tệp ngay trên máy thì điền `LOCAL_DB_PASSWORD` cùng các biến `AWS_*` vào `.env.local`, rồi chạy `docker compose -f docker-compose.dev.yml --env-file .env.local up -d`.
 7. Cài FFmpeg (có libass) nếu muốn ghép phim, dựng montage, ghi phụ đề hoặc lồng âm thanh trên máy.
 8. **Test tạo video text-to-video qua Google Flow (AutoVeo ACP Bridge — 1 tab, 1 tài khoản):** chỉ dùng thử nghiệm cá nhân (không thay thế Giai đoạn 0 với AI Gateway / Seedance, và chỉ hỗ trợ tạo video từ chữ; các yêu cầu kèm ảnh/frame/Lipsync/sửa video sẽ bị từ chối và hoàn credit ngay). Thêm vào `.env.local`:
    ```dotenv

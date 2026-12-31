@@ -130,6 +130,24 @@ export function removeMedia(id: string) {
   )
 }
 
+/** Takes the rhythm from another ad from now on; it still has to be watched. */
+export async function addSample(file: string, seconds: number) {
+  const files = await keepFiles([file])
+  if (!files) return
+  editMontage(() => ({
+    sample: { file: files[0], seconds, idea: "", beats: [] },
+  }))
+}
+
+export function removeSample() {
+  const { sample } = store.current() ?? {}
+  if (!sample) return
+  editMontage(() => ({ sample: null }), {
+    text: "The sample was taken out. Your lines stay.",
+    undo: () => editMontage(() => ({ sample })),
+  })
+}
+
 export async function addMusic(music: {
   file: string
   name: string

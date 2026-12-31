@@ -1,3 +1,4 @@
+import { FILM_SCRIPT_MAX } from "@/lib/film"
 import { FilmError, createFilm, listFilms } from "@/lib/films"
 import { requireMember } from "@/lib/server/session"
 
@@ -9,14 +10,23 @@ export async function GET() {
   return Response.json({ films: await listFilms(member.orgId) })
 }
 
-/** Starts an empty film every member of the organization can work on. */
-export async function POST() {
+/**
+ * Starts a film every member of the organization can work on. It is empty but
+ * for a `script` that was sent along.
+ */
+export async function POST(request: Request) {
   const member = await requireMember("generation:create")
   if (member.error) return member.error
 
+  const body = await request.json().catch(() => null)
+  const script = body?.script ?? ""
+  if (typeof script !== "string" || script.length > FILM_SCRIPT_MAX) {
+    return Response.json({ error: "That script is too long." }, { status: 400 })
+  }
+
   try {
     return Response.json({
-      film: await createFilm(member.orgId, member.userId),
+      film: await createFilm(member.orgId, member.userId, script),
     })
   } catch (error) {
     if (!(error instanceof FilmError)) throw error

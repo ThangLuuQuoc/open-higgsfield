@@ -21,6 +21,7 @@ import type {
   MontageLook,
   MontageMedia,
 } from "@/lib/montage"
+import type { Sample } from "@/lib/sample"
 import type { ProductFacts } from "@/lib/product"
 import type { PlanId } from "@/lib/plans"
 
@@ -123,6 +124,8 @@ export const montages = pgTable(
     brief: text().notNull(),
     /** What the product's page says, when it came from a link. */
     product: jsonb().$type<ProductFacts>(),
+    /** An ad whose rhythm it follows; its file is one of the montage's too. */
+    sample: jsonb().$type<Sample>(),
     /** Its own copies of the files; deleted with it. */
     media: jsonb().$type<MontageMedia[]>().notNull(),
     /** The script, in order. The first line is the opening. */

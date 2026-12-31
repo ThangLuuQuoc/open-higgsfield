@@ -357,6 +357,10 @@ export const DIRECTOR_MODEL =
   process.env.DIRECTOR_MODEL || "anthropic/claude-haiku-5.5"
 /** The same where it has to watch a clip, which that one cannot. */
 export const CLIP_DIRECTOR_MODEL = "google/gemini-3.8-flash"
+/** It watches a minute of video and its sound, and writes a page about it. */
+export const SAMPLE_USD = 0.02
+/** A few pictures and a page of text for the direction model. */
+export const PRODUCT_READ_USD = 0.002
 
 export const EDIT_MODES = [
   {

@@ -68,7 +68,8 @@ All data is test data. No backwards compatibility is needed, and database migrat
 ## Montages and captions
 
 - A montage (`montages` table, `lib/montage.ts`) holds a shop's clips and photos, the script, other openings to try, the end card and the look. It is saved like a film, with a `version`. Unlike a film it keeps copies of its files, under `montages/{org}/{id}/` (`addMontageFiles` in `lib/montages.ts`): what a browser adds goes through there first.
-- `montage-script` writes lines into the montage and has no files. `montage` builds the videos: its settings are made from the saved montage (`buildSettings`), never from the request.
+- `montage-script` writes lines into the montage and has no files. Its part `sample` watches an ad the member uploaded and writes its beats into `sample` (`lib/sample.ts`); a script written after that has a line for each beat. Only notes in general words leave that step: the model that writes the script never sees the sample, so nothing of it can be copied.
+- `product-read` takes a product from screenshots. Its outputs are photos cut out of them; it is not in the library. `montage` builds the videos: its settings are made from the saved montage (`buildSettings`), never from the request.
 - One build gives a video for each opening in each shape, the shapes in order and the openings within them; `outputName` says which is which. Scenes two videos share are cut once (`cutAds` in `src/trigger/cut-ad.ts`).
 - Captions are written by FFmpeg from an ASS file (`src/trigger/subtitles.ts`), in the font in `assets/fonts`, which `trigger.config.ts` ships with the tasks. How words are put into lines is decided in one place, `groupWords` in `lib/captions.ts`.
 - The `captions` tool of the editing room keeps what was heard in its settings. With `lines` given, `write-captions` does not listen again, and always writes on the video without captions (`source`).

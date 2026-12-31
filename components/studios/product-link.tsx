@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { CheckIcon, LinkIcon, XIcon } from "lucide-react"
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react"
+import { CheckIcon, ImageUpIcon, LinkIcon, XIcon } from "lucide-react"
 
 import { useAuth } from "@/components/auth/auth-provider"
+import { RunStatus } from "@/components/studio/run-status"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -14,15 +15,21 @@ import {
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
+import { creditCost, type ProductReadSettings } from "@/lib/generation"
+import { startJob, useJobs } from "@/lib/jobs"
 import { fileUrl } from "@/lib/media"
 import {
   PRODUCT_ABOUT_MAX,
   PRODUCT_NAME_MAX,
+  PRODUCT_SCREENS_MAX,
   readLink,
   type ImportedProduct,
   type ProductFacts,
 } from "@/lib/product"
+import { uploadFile } from "@/lib/upload"
 import { cn } from "@/lib/utils"
+
+const SCREEN_TYPES = ["image/jpeg", "image/png", "image/webp"]
 
 /** Has the server read a product's page. Rejects with a readable message. */
 async function importProduct(
@@ -44,7 +51,31 @@ async function importProduct(
   return { product: result.product, photos: result.photos }
 }
 
-/** Where a product's link is pasted, to fill the form from its page. */
+/** Has screenshots of a product read. Returns the generation that does it. */
+async function readScreens(files: File[]) {
+  const settings: ProductReadSettings = {
+    kind: "product-read",
+    prompt: "",
+    screens: [],
+  }
+  for (const file of files) {
+    const { key, previewUrl } = await uploadFile(file)
+    URL.revokeObjectURL(previewUrl)
+    settings.screens.push(key)
+  }
+  return startJob(settings)
+}
+
+const SCREENS_COST = creditCost({
+  kind: "product-read",
+  prompt: "",
+  screens: [],
+})
+
+/**
+ * Where a product's link is pasted, to fill the form from its page. Shops that
+ * show their pages to people only are read from a screenshot instead.
+ */
 export function ProductLink({
   onImported,
   onReadingChange,
@@ -55,33 +86,79 @@ export function ProductLink({
 }) {
   const { isSignedIn, openSignIn } = useAuth()
   const [text, setText] = useState("")
-  const [reading, setReading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [working, setWorking] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const request = useRef<AbortController>(null)
+  const screensId = useId()
+  const [screensJob, setScreensJob] = useState<string>()
+  const job = useJobs("product-read").find(({ id }) => id === screensJob)
 
   // The answer is of no use once the form is gone.
   useEffect(() => () => request.current?.abort(), [])
+
+  const status = job?.status
+  const reading = working || status === "pending"
+  const error =
+    problem ??
+    (status === "error" ? `${job?.error} Your credits were refunded.` : null)
+
+  const finishScreens = useEffectEvent(() => {
+    if (!job || job.status === "pending") return
+    const { settings, outputs } = job
+    if (settings.kind === "product-read" && settings.product) {
+      onImported({
+        product: settings.product,
+        photos: outputs.map(({ key }) => key),
+      })
+    }
+    onReadingChange(false)
+  })
+  useEffect(() => finishScreens(), [status])
+
+  async function readFiles(files: File[]) {
+    if (!isSignedIn) return openSignIn()
+    if (files.length === 0 || reading) return
+    if (files.length > PRODUCT_SCREENS_MAX) {
+      return setProblem(`Add ${PRODUCT_SCREENS_MAX} screenshots at most.`)
+    }
+    setWorking(true)
+    onReadingChange(true)
+    setProblem(null)
+    setScreensJob(undefined)
+    try {
+      // It goes on in a task; the form waits until that is done.
+      setScreensJob((await readScreens(files)).id)
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : "That did not work.")
+      onReadingChange(false)
+    } finally {
+      setWorking(false)
+    }
+  }
 
   async function read() {
     if (!isSignedIn) return openSignIn()
     const link = readLink(text)
     if (!link) {
-      return setError("Paste the whole address of the product's page.")
+      return setProblem("Paste the whole address of the product's page.")
     }
 
     const { signal } = (request.current = new AbortController())
-    setReading(true)
+    setWorking(true)
     onReadingChange(true)
-    setError(null)
+    setProblem(null)
+    setScreensJob(undefined)
     try {
       const imported = await importProduct(link.href, signal)
       if (!signal.aborted) onImported(imported)
     } catch (cause) {
       if (!signal.aborted) {
-        setError(cause instanceof Error ? cause.message : "That did not work.")
+        setProblem(
+          cause instanceof Error ? cause.message : "That did not work."
+        )
       }
     } finally {
-      setReading(false)
+      setWorking(false)
       onReadingChange(false)
     }
   }
@@ -101,10 +178,18 @@ export function ProductLink({
         <InputGroupInput
           value={text}
           onChange={(event) => setText(event.target.value)}
+          onPaste={(event) => {
+            const files = [...event.clipboardData.files].filter(({ type }) =>
+              SCREEN_TYPES.includes(type)
+            )
+            if (files.length === 0) return
+            event.preventDefault()
+            void readFiles(files)
+          }}
           readOnly={reading}
           inputMode="url"
           autoComplete="off"
-          placeholder="Paste a link to the product"
+          placeholder="Paste a link or screenshot"
           aria-label="Link to the product"
           aria-invalid={error !== null}
           aria-describedby="product-link-note"
@@ -118,26 +203,65 @@ export function ProductLink({
             className="h-9 rounded-[10px] px-3.5 font-semibold"
           >
             {reading && <Spinner data-icon="inline-start" />}
-            {reading ? "Reading the page" : "Read link"}
+            {reading ? "Reading" : "Read link"}
           </InputGroupButton>
         </InputGroupAddon>
       </InputGroup>
-      <p
-        id="product-link-note"
-        role={error ? "alert" : undefined}
-        className={cn(
-          "px-1 text-xs/4.5 text-faint",
-          error && "text-destructive"
-        )}
-      >
-        {error ??
-          "Takes the name, the description and photos from its page. Free."}
-      </p>
+      {error && (
+        <p role="alert" className="px-1 text-xs/4.5 text-destructive">
+          {error}
+        </p>
+      )}
+      {/* Also what tells the page that the reading is done. */}
+      {job && status === "pending" && (
+        <RunStatus job={job}>
+          {({ step, lost }) => (
+            <p role="status" className="px-1 text-xs/4.5 text-muted-foreground">
+              {lost
+                ? "Lost the connection. Reload to try again."
+                : (step ?? "Starting")}
+            </p>
+          )}
+        </RunStatus>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-1">
+        <p
+          id="product-link-note"
+          className="min-w-0 flex-1 basis-52 text-xs/4.5 text-faint"
+        >
+          Takes the name, the description and photos. A link is free. For
+          Shopee, TikTok Shop and others that only open in their app, a
+          screenshot costs {SCREENS_COST}{" "}
+          {SCREENS_COST === 1 ? "credit" : "credits"}.
+        </p>
+        <label
+          htmlFor={screensId}
+          className={cn(
+            "flex cursor-pointer items-center gap-1.5 rounded-md text-xs/4.5 font-semibold text-soft transition-colors hover:text-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
+            reading && "pointer-events-none opacity-50"
+          )}
+        >
+          <input
+            id={screensId}
+            type="file"
+            multiple
+            accept={SCREEN_TYPES.join(",")}
+            disabled={reading}
+            className="sr-only"
+            onChange={({ target }) => {
+              void readFiles([...(target.files ?? [])])
+              target.value = ""
+            }}
+          />
+          <ImageUpIcon aria-hidden="true" className="size-3.5" />
+          Add screenshots
+        </label>
+      </div>
     </form>
   )
 }
 
-/** What a link gave, to go over before an ad is made of it. */
+/** What a link or a screenshot gave, to go over before an ad is made of it. */
 export function ProductCard({
   product,
   photos,
@@ -148,7 +272,7 @@ export function ProductCard({
   onRemove,
 }: {
   product: ProductFacts
-  /** Every photo the page had. */
+  /** Every photo that was found. */
   photos: string[]
   /** The ones the ad is made from. */
   picked: string[]
@@ -240,10 +364,9 @@ export function ProductCard({
           })}
         </ul>
       ) : (
-        product.url &&
         picked.length === 0 && (
           <p className="text-xs/4.5 text-muted-foreground">
-            The page had no photo that can be used. Add one of your own below.
+            There is no photo of it yet. Add one of your own.
           </p>
         )
       )}

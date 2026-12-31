@@ -11,6 +11,7 @@ import {
   type MontageLine,
   type MontageTile,
 } from "@/lib/montage"
+import type { Sample } from "@/lib/sample"
 import {
   copyMontageFile,
   deleteObjects,
@@ -33,6 +34,7 @@ const columns = {
   title: montages.title,
   brief: montages.brief,
   product: montages.product,
+  sample: montages.sample,
   media: montages.media,
   lines: montages.lines,
   openings: montages.openings,
@@ -151,8 +153,13 @@ export async function deleteMontage(orgId: string, id: string) {
   await deleteObjects(files.map(({ key }) => key))
 }
 
-function filesIn({ media, look }: Pick<Montage, "media" | "look">) {
+function filesIn({
+  media,
+  look,
+  sample,
+}: Pick<Montage, "media" | "look" | "sample">) {
   return [
+    ...(sample ? [sample.file] : []),
     ...media.map(({ file }) => file),
     ...(look.music ? [look.music.file] : []),
   ]
@@ -219,7 +226,9 @@ export type WrittenScript = {
   title?: string
   action?: string
   lines?: MontageLine[]
-  openings: MontageLine[]
+  openings?: MontageLine[]
+  /** The sample, now that it was watched. */
+  sample?: Sample
 }
 
 /**
@@ -228,7 +237,7 @@ export type WrittenScript = {
  */
 export async function completeMontageScript(
   row: Pick<GenerationRow, "id">,
-  { title = "", action = "", lines, openings }: WrittenScript
+  { title = "", action = "", lines, openings, sample }: WrittenScript
 ) {
   await getDb().transaction(async (tx) => {
     const [settled] = await tx
@@ -244,7 +253,11 @@ export async function completeMontageScript(
     }
     if (!settled.montageId) return
     const [montage] = await tx
-      .select({ title: montages.title, card: montages.card })
+      .select({
+        title: montages.title,
+        card: montages.card,
+        sample: montages.sample,
+      })
       .from(montages)
       .where(eq(montages.id, settled.montageId))
       .for("update")
@@ -258,7 +271,9 @@ export async function completeMontageScript(
           action: montage.card.action.trim() ? montage.card.action : action,
         },
         ...(lines && { lines }),
-        openings,
+        ...(openings && { openings }),
+        // Not when another one took its place meanwhile.
+        ...(sample && montage.sample?.file === sample.file && { sample }),
         version: sql`${montages.version} + 1`,
         updatedAt: new Date(),
       })

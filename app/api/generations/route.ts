@@ -75,6 +75,8 @@ function describe(settings: GenerationSettings) {
       return "Cinema Studio · Film"
     case "ad-ideas":
       return "Marketing Studio · Scripts"
+    case "product-read":
+      return "Marketing Studio · Product from a screenshot"
     case "image-retouch":
     case "video-retouch": {
       const tool = RETOUCH_TOOLS.find(({ id }) => id === settings.tool)!
@@ -86,7 +88,9 @@ function describe(settings: GenerationSettings) {
     case "captions":
       return "Video edit · Captions"
     case "montage-script":
-      return "Marketing Studio · Montage script"
+      return settings.part === "sample"
+        ? "Marketing Studio · Sample ad"
+        : "Marketing Studio · Montage script"
     case "montage":
       return "Marketing Studio · Montage"
     case "music":
