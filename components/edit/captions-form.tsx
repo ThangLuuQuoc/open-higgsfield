@@ -36,7 +36,8 @@ const SAMPLES: Record<
 > = {
   pop: {
     frame: "text-[15px] [text-shadow:0_0_3px_#000,0_0_3px_#000]",
-    words: ["text-white", "text-primary"],
+    // The colour that is written on the video, whatever the app's theme is.
+    words: ["text-white", "text-[#d1fe17]"],
   },
   classic: {
     frame: "text-xs [text-shadow:0_0_3px_#000,0_0_3px_#000]",

@@ -153,9 +153,17 @@ Nút "Saver" ở Video, Image, Audio (Voice), Cinema, Marketing, Lipsync, Produc
 - Muse bỏ qua tỉ lệ (xin 3:4 thì ra 4:5), nên app gửi kích thước điểm ảnh (`MUSE_SIZES`) như với Seedream. Thử hai ảnh 9:16, một ảnh có ảnh mẫu 3:4 và một ảnh chỉ từ lời: đều ra đúng 1152×2048, hết 0,02 USD. Bốn khung còn lại chưa chạy thật.
 - Chưa thử thật: Lipsync, Marketing, Cinema và Product Studio khi bật chế độ này.
 
+## Màu giao diện
+
+Menu tài khoản có mục "Theme": 3 nền (Studio, Zinc, Slate) và 8 màu nhấn (Lime, Silver, Indigo, Violet, Rose, Amber, Emerald, Cyan), ghép tự do, nhớ theo từng trình duyệt. Mặc định vẫn là Studio và Lime.
+
+- App chỉ có nền tối. Muốn có nền sáng phải sửa thêm các chỗ đặt màu cứng quanh ảnh và video.
+- Violet và Rose được làm sáng hơn bản gốc để chữ đọc được trên nền tối.
+- Khách chưa đăng nhập chưa có chỗ chọn, vì mục này nằm trong menu tài khoản.
+
 ## Chạy tiếp ở máy khác
 
-1. Clone repo, dùng Node 22, chạy `npm ci`. Giai đoạn 1 đến 9 đã ở trên `main`.
+1. Clone repo, dùng Node 22, chạy `npm ci`. Giai đoạn 1 đến 10 đã ở trên `main`.
 2. Chạy auth-platform bên cạnh. Bản đó phải có ứng dụng `open-studio` (lệnh `seed:open-studio`); thiếu phần này thì không đăng nhập vào OpenStudio được.
 3. Tạo `.env.local` theo README. File này không nằm trong git, nên phải điền lại khoá ở máy mới.
 4. Đổi `project` trong `trigger.config.ts` sang dự án Trigger.dev của bạn. Giá trị hiện tại là dự án thử nghiệm của máy đang phát triển.

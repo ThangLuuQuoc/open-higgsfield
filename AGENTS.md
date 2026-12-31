@@ -80,6 +80,12 @@ All data is test data. No backwards compatibility is needed, and database migrat
 - `SAVER_SPEECH_MODEL` costs nothing and has a voice of its own (`ownVoice`): show a voice with `voiceName`, not `getVoice`. When it fails, never fall back to a voice that costs: the member agreed to a free one.
 - `DIRECTOR_MODEL` cannot watch video. What sends it a clip uses `CLIP_DIRECTOR_MODEL`.
 
+## Themes
+
+- The app is dark only. A member picks a surface and an accent (`lib/theme.ts`), which `<html>` carries as `data-surface` and `data-accent`; the colors are in `app/globals.css`. It is a preference of the browser, applied by a script in the head before the first paint.
+- Use the color variables, never a fixed color, for anything that is part of the app. What shows how a file will look (the caption samples) has the fixed color that is written on the file.
+- A new surface sets every variable the others set. A new accent must be light enough to be read as text: at least 4.5:1 on `--secondary` of every surface, and under `--primary-foreground`.
+
 ## The assistant
 
 - A conversation (`chats`, `chat_messages`, `lib/chats.ts`) is its member's own: read it by organization and user. It keeps copies of its pictures under `chats/{org}/{id}/`.

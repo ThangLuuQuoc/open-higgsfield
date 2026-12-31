@@ -12,6 +12,7 @@ import {
 
 import { useAuth } from "@/components/auth/auth-provider"
 import { CreditsPill } from "@/components/credits-pill"
+import { ThemeMenu } from "@/components/theme-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -123,6 +124,7 @@ function UserMenu() {
             Organization plans
           </DropdownMenuItem>
         )}
+        <ThemeMenu />
         <DropdownMenuItem
           onClick={() => {
             void signOut()

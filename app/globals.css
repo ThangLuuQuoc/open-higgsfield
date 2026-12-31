@@ -60,51 +60,134 @@
 /*
  * OpenStudio is dark only: the palette lives on :root, and <html> carries the
  * `dark` class so shadcn's `dark:` variants resolve against it.
+ *
+ * A member picks a surface and an accent (`lib/theme.ts`), which <html> carries
+ * as `data-surface` and `data-accent`. Every surface sets the same variables,
+ * and so does every accent, so any two go together, and an element with one of
+ * the attributes shows that theme, as the swatches in the menu do.
  */
 :root {
   color-scheme: dark;
-  --background: #0b0c0e;
   --foreground: #ffffff;
-  --card: #16171a;
-  --card-foreground: #ffffff;
-  --popover: #16171a;
-  --popover-foreground: #ffffff;
-  --primary: #d1fe17;
-  --primary-foreground: #0b0c0e;
-  --secondary: #1f2024;
-  --secondary-foreground: #ffffff;
-  --muted: #1b1c20;
-  --muted-foreground: #8b8d93;
-  --accent: #1f2024;
-  --accent-foreground: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --accent: var(--secondary);
+  --accent-foreground: var(--foreground);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: rgb(255 255 255 / 6%);
-  --input: rgb(255 255 255 / 12%);
-  --ring: #d1fe17;
-  --chart-1: #d1fe17;
-  --chart-2: #8b8d93;
-  --chart-3: #6e7076;
-  --chart-4: #26272b;
-  --chart-5: #1f2024;
+  --ring: var(--primary);
+  --chart-1: var(--primary);
+  --chart-2: var(--muted-foreground);
+  --chart-3: var(--faint);
+  --chart-4: var(--raised);
+  --chart-5: var(--secondary);
   --radius: 0.625rem;
-  --sidebar: #111214;
-  --sidebar-foreground: #ffffff;
-  --sidebar-primary: #d1fe17;
-  --sidebar-primary-foreground: #0b0c0e;
-  --sidebar-accent: #1f2024;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgb(255 255 255 / 6%);
-  --sidebar-ring: #d1fe17;
+  --sidebar: var(--panel);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--secondary);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
+}
 
-  /* Surfaces: background < panel < card < muted < secondary < raised. */
+/* Surfaces: background < panel < card < muted < secondary < raised < track. */
+/* Text: foreground, then soft, subtle, muted-foreground and faint. */
+:root,
+[data-surface="studio"] {
+  --background: #0b0c0e;
   --panel: #111214;
+  --card: #16171a;
+  --muted: #1b1c20;
+  --secondary: #1f2024;
   --raised: #26272b;
   --track: #2a2b30;
-  --primary-shadow: #8fb000;
-  /* Text steps between foreground and muted-foreground, and below it. */
+  --border: rgb(255 255 255 / 6%);
+  --input: rgb(255 255 255 / 12%);
   --soft: #c9cbd0;
   --subtle: #a4a6ac;
+  --muted-foreground: #8b8d93;
   --faint: #6e7076;
+}
+
+[data-surface="zinc"] {
+  --background: oklch(0.141 0.005 285.823);
+  --panel: oklch(0.178 0.006 285.885);
+  --card: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.244 0.006 285.95);
+  --secondary: oklch(0.274 0.006 286.033);
+  --raised: oklch(0.31 0.008 285.95);
+  --track: oklch(0.34 0.01 285.9);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --soft: oklch(0.87 0.006 286.286);
+  --subtle: oklch(0.77 0.012 286.1);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --faint: oklch(0.6 0.016 286);
+}
+
+[data-surface="slate"] {
+  --background: oklch(0.129 0.042 264.695);
+  --panel: oklch(0.17 0.042 265.2);
+  --card: oklch(0.208 0.042 265.755);
+  --muted: oklch(0.245 0.042 263);
+  --secondary: oklch(0.279 0.041 260.031);
+  --raised: oklch(0.32 0.043 259);
+  --track: oklch(0.35 0.044 258);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --soft: oklch(0.869 0.022 252.894);
+  --subtle: oklch(0.77 0.032 255);
+  --muted-foreground: oklch(0.704 0.04 256.788);
+  --faint: oklch(0.6 0.044 257);
+}
+
+/* Accents are also the colour of text, so each is light enough to be read. */
+:root,
+[data-accent] {
+  --primary-foreground: #0b0c0e;
+  /* The edge under the big buttons. */
+  --primary-shadow: color-mix(in oklab, var(--primary) 70%, black);
+}
+
+:root,
+[data-accent="lime"] {
+  --primary: #d1fe17;
+}
+
+:root:not([data-accent]),
+[data-accent="lime"] {
+  --primary-shadow: #8fb000;
+}
+
+[data-accent="silver"] {
+  --primary: oklch(0.92 0.004 286.32);
+}
+
+[data-accent="indigo"] {
+  --primary: #8092ff;
+}
+
+[data-accent="violet"] {
+  --primary: oklch(0.7 0.2 303.9);
+}
+
+[data-accent="rose"] {
+  --primary: oklch(0.7 0.2 16.439);
+}
+
+[data-accent="amber"] {
+  --primary: oklch(0.769 0.188 70.08);
+}
+
+[data-accent="emerald"] {
+  --primary: oklch(0.696 0.17 162.48);
+}
+
+[data-accent="cyan"] {
+  --primary: #0ce7fa;
 }
 
 @layer base {
