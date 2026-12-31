@@ -12,6 +12,7 @@ import {
 } from "@/components/elements/use-mentions"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
+import { SaverSwitch } from "@/components/studio/saver-switch"
 import { UploadSlot } from "@/components/studio/upload-slot"
 import {
   Composer,
@@ -27,6 +28,7 @@ import {
   IMAGE_ASPECT_RATIOS,
   IMAGE_MAX_COUNT,
   PRODUCT_MODELS,
+  saverImageModel,
   type ImageAspectRatio,
 } from "@/lib/catalog"
 import { useDraft, type DraftSettings } from "@/lib/draft"
@@ -35,6 +37,7 @@ import {
   creditCost,
   type ProductSettings,
 } from "@/lib/generation"
+import { useSaving } from "@/lib/saver"
 import {
   LIPSYNC_LINE_MAX,
   PRODUCT_MAX_PHOTOS,
@@ -103,7 +106,8 @@ function ProductForm({ draft }: { draft: DraftSettings<"product"> }) {
   const [prompt, setPrompt] = useState(draft.prompt ?? "")
   const [line, setLine] = useState(draft.line ?? "")
   const [scene, setScene] = useState(draft.scene ?? PRODUCT_SCENES[0].id)
-  const [modelId, setModelId] = useState(
+  const saving = useSaving()
+  const [pickedId, setModelId] = useState(
     keep(
       PRODUCT_MODELS.map((candidate) => candidate.id),
       draft.model
@@ -122,6 +126,7 @@ function ProductForm({ draft }: { draft: DraftSettings<"product"> }) {
     setUploading((current) => current + (busy ? 1 : -1))
   }
 
+  const modelId = saving ? saverImageModel(PRODUCT_MODELS, 1).id : pickedId
   const base: ProductSettings = {
     kind: "product",
     mode: mode.id,
@@ -209,6 +214,7 @@ function ProductForm({ draft }: { draft: DraftSettings<"product"> }) {
             </MentionButton>
             <OptionSelect
               label="Model"
+              disabled={saving}
               value={modelId}
               onValueChange={setModelId}
               options={PRODUCT_MODELS.map((candidate) => ({
@@ -221,6 +227,7 @@ function ProductForm({ draft }: { draft: DraftSettings<"product"> }) {
               }))}
               className={pillSelectClass}
             />
+            <SaverSwitch />
             <OptionSelect
               label="Aspect ratio"
               value={aspectRatio}

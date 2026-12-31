@@ -9,6 +9,7 @@ import {
   getVideoModel,
   getVideoUpscaleModel,
   getVoice,
+  voiceName,
 } from "@/lib/catalog"
 import { editDuration, elementsOf, type Job } from "@/lib/generation"
 import { getCaptionStyle } from "@/lib/captions"
@@ -204,7 +205,7 @@ export function describeJob(job: Job) {
     }
   }
   if (settings.kind === "audio") {
-    const voice = getVoice(settings.voice)?.name ?? "Voiceover"
+    const voice = voiceName(settings)
     return {
       title: voice,
       type: "Voiceover",

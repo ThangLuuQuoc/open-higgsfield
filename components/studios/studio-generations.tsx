@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { PlayIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 
+import { describeJob } from "@/components/studio/describe-job"
 import { MediaViewer } from "@/components/studio/media-viewer"
 import { RecreateButton } from "@/components/studio/recreate-button"
 import { RunStatus } from "@/components/studio/run-status"
@@ -51,7 +52,8 @@ function RemoveButton({ job }: { job: Job }) {
 }
 
 /** The name and short facts a result is listed under. */
-function describe({ settings }: Job) {
+function describe(job: Job) {
+  const { settings } = job
   if (settings.kind === "product") {
     const scene = findChoice(PRODUCT_SCENES, settings.scene)
     return {
@@ -76,16 +78,22 @@ function describe({ settings }: Job) {
       ],
     }
   }
-  return isStudioSettings(settings)
-    ? describeStudioJob(settings)
-    : { title: "", specs: [] }
+  if (isStudioSettings(settings)) return describeStudioJob(settings)
+  const { title, details } = describeJob(job)
+  return {
+    title,
+    specs: details
+      .filter(({ label }) => ["Model", "Duration", "Resolution"].includes(label))
+      .map(({ value }) => value),
+  }
 }
 
 /** One generation of a studio: being made, failed, or there to open. */
-export function GenerationCard({ job }: { job: Job }) {
+export function GenerationCard({ job, name }: { job: Job; name?: string }) {
   const [viewing, setViewing] = useState<number | null>(null)
   const output = job.outputs[0]
-  const { title, specs } = describe(job)
+  const { title: made, specs } = describe(job)
+  const title = name ?? made
   const isImage = mediaOf(job.settings.kind) === "image"
 
   if (job.status === "error") {

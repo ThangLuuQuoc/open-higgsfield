@@ -19,6 +19,7 @@ import {
 } from "@/components/elements/use-mentions"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
+import { SaverSwitch } from "@/components/studio/saver-switch"
 import {
   AudioToggle,
   Composer,
@@ -33,6 +34,7 @@ import {
   DEFAULT_RESOLUTION,
   STUDIO_MODELS,
   getStudioModel,
+  saverVideoModel,
   type AspectRatio,
   type Resolution,
 } from "@/lib/catalog"
@@ -44,6 +46,7 @@ import {
   refusesFrames,
   type CinemaSettings,
 } from "@/lib/generation"
+import { useSaving } from "@/lib/saver"
 import { pickedGenre } from "@/lib/studio-draft"
 import {
   CINEMA_APERTURES,
@@ -185,12 +188,19 @@ function CinemaForm({ draft }: { draft: DraftSettings<"cinema"> }) {
   const [pickedResolution, setResolution] = useState<Resolution>(
     draft.resolution ?? DEFAULT_RESOLUTION
   )
-  const model = getStudioModel(modelId)
+  const mentions = useMentions(prompt, setPrompt)
+  const saving = useSaving()
+  const model = saving
+    ? saverVideoModel(STUDIO_MODELS, {
+        frames: startFrame ? 1 : 0,
+        references: mentions.called.length > 0,
+      })
+    : getStudioModel(modelId)
   const duration = keep(model.durations, pickedDuration)
   const aspectRatio = keep(model.aspectRatios, pickedRatio)
-  const resolution = keep(model.resolutions, pickedResolution)
-
-  const mentions = useMentions(prompt, setPrompt)
+  const resolution = saving
+    ? model.resolutions[0]
+    : keep(model.resolutions, pickedResolution)
 
   const base: CinemaSettings = {
     kind: "cinema",
@@ -315,6 +325,7 @@ function CinemaForm({ draft }: { draft: DraftSettings<"cinema"> }) {
               />
               <OptionSelect
                 label="Model"
+                disabled={saving}
                 value={model.id}
                 onValueChange={setModelId}
                 options={STUDIO_MODELS.map((candidate) => ({
@@ -332,6 +343,7 @@ function CinemaForm({ draft }: { draft: DraftSettings<"cinema"> }) {
                 }))}
                 className={pillSelectClass}
               />
+              <SaverSwitch />
               <OptionSelect
                 label="Aspect ratio"
                 value={aspectRatio}
@@ -341,6 +353,7 @@ function CinemaForm({ draft }: { draft: DraftSettings<"cinema"> }) {
               />
               <OptionSelect
                 label="Resolution"
+                disabled={saving}
                 value={resolution}
                 onValueChange={setResolution}
                 options={model.resolutions.map((value) => ({ value, label: value }))}

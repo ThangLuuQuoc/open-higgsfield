@@ -14,6 +14,7 @@ import {
 import { Rail } from "@/components/studio/studio-layout"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
+import { SaverRow } from "@/components/studio/saver-switch"
 import { UploadSlot } from "@/components/studio/upload-slot"
 import { buttonVariants } from "@/components/ui/button"
 import {
@@ -28,6 +29,7 @@ import {
   DEFAULT_RESOLUTION,
   DEFAULT_VIDEO_MODEL,
   VIDEO_MODELS,
+  saverVideoModel,
   toCredits,
   type AspectRatio,
   type Resolution,
@@ -39,6 +41,7 @@ import {
   refusesFrames,
   type VideoSettings,
 } from "@/lib/generation"
+import { useSaving } from "@/lib/saver"
 import { storedFile, type Upload } from "@/lib/upload"
 import { useSelectedPreset } from "@/lib/video-draft"
 import { cn, keep } from "@/lib/utils"
@@ -58,21 +61,19 @@ function ControlForm({ draft }: { draft: DraftSettings<"video"> }) {
   const [prompt, setPrompt] = useState(draft.prompt ?? "")
   const [enhance, setEnhance] = useState(draft.enhance ?? true)
   const [audio, setAudio] = useState(draft.audio ?? true)
-  const [modelId, setModelId] = useState(
+  const saving = useSaving()
+  const [pickedId, setModelId] = useState(
     keep(
       VIDEO_MODELS.map((candidate) => candidate.id),
       draft.model ?? DEFAULT_VIDEO_MODEL
     )
   )
-  const model = VIDEO_MODELS.find((candidate) => candidate.id === modelId)!
-  const [duration, setDuration] = useState(
-    keep(model.durations, draft.duration ?? 5)
+  const [pickedDuration, setDuration] = useState(draft.duration ?? 5)
+  const [pickedRatio, setAspectRatio] = useState<AspectRatio>(
+    draft.aspectRatio ?? "16:9"
   )
-  const [aspectRatio, setAspectRatio] = useState<AspectRatio>(
-    keep(model.aspectRatios, draft.aspectRatio ?? "16:9")
-  )
-  const [resolution, setResolution] = useState<Resolution>(
-    keep(model.resolutions, draft.resolution ?? DEFAULT_RESOLUTION)
+  const [pickedResolution, setResolution] = useState<Resolution>(
+    draft.resolution ?? DEFAULT_RESOLUTION
   )
   const [startFrame, setStartFrame] = useState<Upload | null>(() =>
     draft.startFrame ? storedFile(draft.startFrame) : null
@@ -83,15 +84,25 @@ function ControlForm({ draft }: { draft: DraftSettings<"video"> }) {
 
   const mentions = useMentions(prompt, setPrompt)
 
-  const takesEndFrame = model.frames === "start-and-end"
+  const model = saving
+    ? saverVideoModel(VIDEO_MODELS, {
+        frames: startFrame ? (endFrame ? 2 : 1) : 0,
+        references: mentions.called.length > 0,
+      })
+    : VIDEO_MODELS.find((candidate) => candidate.id === pickedId)!
+  const duration = keep(model.durations, pickedDuration)
+  const aspectRatio = keep(model.aspectRatios, pickedRatio)
+  const resolution = saving
+    ? model.resolutions[0]
+    : keep(model.resolutions, pickedResolution)
+  const sounds = audio && !model.silent
+
+  const takesEndFrame = saving || model.frames === "start-and-end"
   const unreadable = refusesFrames(model, [startFrame?.key, endFrame?.key])
 
   function changeModel(id: string) {
     const next = VIDEO_MODELS.find((candidate) => candidate.id === id)!
     setModelId(id)
-    setDuration(keep(next.durations, duration))
-    setAspectRatio(keep(next.aspectRatios, aspectRatio))
-    setResolution(keep(next.resolutions, resolution))
     if (next.frames !== "start-and-end") setEndFrame(null)
   }
 
@@ -103,7 +114,7 @@ function ControlForm({ draft }: { draft: DraftSettings<"video"> }) {
     duration,
     aspectRatio,
     resolution,
-    audio,
+    audio: sounds,
     enhance,
     startFrame: startFrame?.key,
     // An end frame only counts once there is a start frame to pair it with.
@@ -193,13 +204,14 @@ function ControlForm({ draft }: { draft: DraftSettings<"video"> }) {
           </Toggle>
           <Toggle
             size="sm"
-            pressed={audio}
+            pressed={sounds}
+            disabled={model.silent}
             onPressedChange={setAudio}
             aria-label="Generate audio"
-            className={cn(promptToggleClass, !audio && "text-muted-foreground")}
+            className={cn(promptToggleClass, !sounds && "text-muted-foreground")}
           >
-            {audio ? <Volume1Icon /> : <VolumeXIcon />}
-            {audio ? "Audio on" : "Audio off"}
+            {sounds ? <Volume1Icon /> : <VolumeXIcon />}
+            {model.silent ? "No audio" : sounds ? "Audio on" : "Audio off"}
           </Toggle>
           <MentionButton
             onStart={mentions.start}
@@ -213,6 +225,7 @@ function ControlForm({ draft }: { draft: DraftSettings<"video"> }) {
       <OptionSelect
         stacked
         label="Model"
+        disabled={saving}
         value={model.id}
         onValueChange={changeModel}
         options={VIDEO_MODELS.map((candidate) => ({
@@ -244,12 +257,20 @@ function ControlForm({ draft }: { draft: DraftSettings<"video"> }) {
         />
         <OptionSelect
           label="Resolution"
+          disabled={saving}
           value={resolution}
           onValueChange={setResolution}
           options={model.resolutions.map((value) => ({ value, label: value }))}
         />
       </div>
 
+      <SaverRow
+        note={
+          model.silent
+            ? "The cheapest clip there is, without sound."
+            : "The cheapest model for this clip."
+        }
+      />
       <GenerateButton
         settings={prompt.trim() && !unreadable && !problem ? settings : null}
         estimate={creditCost(settings)}

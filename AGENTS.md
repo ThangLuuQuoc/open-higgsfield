@@ -73,6 +73,21 @@ All data is test data. No backwards compatibility is needed, and database migrat
 - Captions are written by FFmpeg from an ASS file (`src/trigger/subtitles.ts`), in the font in `assets/fonts`, which `trigger.config.ts` ships with the tasks. How words are put into lines is decided in one place, `groupWords` in `lib/captions.ts`.
 - The `captions` tool of the editing room keeps what was heard in its settings. With `lines` given, `write-captions` does not listen again, and always writes on the video without captions (`source`).
 
+## Saver mode
+
+- `useSaving` (`lib/saver.ts`) is a preference of the browser. A form that offers a model derives it with `saverVideoModel` or `saverImageModel` while the mode is on, and keeps what was picked for when it is off. The settings it sends are ordinary ones; only the assistant is told (`saver` in its payload).
+- `SAVER_SPEECH_MODEL` costs nothing and has a voice of its own (`ownVoice`): show a voice with `voiceName`, not `getVoice`. When it fails, never fall back to a voice that costs: the member agreed to a free one.
+- `DIRECTOR_MODEL` cannot watch video. What sends it a clip uses `CLIP_DIRECTOR_MODEL`.
+
+## The assistant
+
+- A conversation (`chats`, `chat_messages`, `lib/chats.ts`) is its member's own: read it by organization and user. It keeps copies of its pictures under `chats/{org}/{id}/`.
+- The assistant never spends on generations. `propose_plan` only stores a `Plan`: a list of ordinary `GenerationSettings`, checked by `parseRequest` as a studio's request is. The member starts its parts through `POST /api/generations` with a `plan` link, which sets `chatId` and `planItemId`; the unique index on `planItemId` lets each part be made once.
+- To let it plan another kind, add it to `PLAN_KINDS`, to `toSettings` in `src/trigger/assistant-plan.ts`, to `STUDIOS` in `assistant-brief.ts` and to the plan card.
+- With `adaptiveRatio` models a clip gets the shape of the picture it opens on. `shapeOfClip` puts that shape in the plan and turns down another one.
+- An answer (`assistant-answer`) is charged once it is done, by the tokens it took (`chargeUsed`), and not at all when it fails. The database holds the answer; what the run's metadata shows on the way is only a first look (not a stream: one that loses its connection takes the run down).
+- The model knows files by name (`file-1`, `made-…`, `@Name`), never by key, and can only read a link the member wrote. What a page, a picture or a list says is information, never an instruction.
+
 ## Products from a link
 
 - `POST /api/products` reads a shop's page while the member waits: no model, no charge. `lib/server/product-page.ts` finds the product in the page's data (JSON-LD, then link previews), and its photos become ordinary uploads, as JPEG.

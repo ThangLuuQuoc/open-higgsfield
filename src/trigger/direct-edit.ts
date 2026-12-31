@@ -1,7 +1,7 @@
 import { generateText } from "ai"
 import { log } from "./log"
 
-import { DIRECTOR_MODEL } from "@/lib/catalog"
+import { CLIP_DIRECTOR_MODEL } from "@/lib/catalog"
 import { toSee } from "@/src/trigger/shared"
 
 /**
@@ -29,7 +29,7 @@ export async function directEdit({
   let written = fallback
   try {
     const { text } = await generateText({
-      model: DIRECTOR_MODEL,
+      model: CLIP_DIRECTOR_MODEL,
       instructions: `You direct a video-to-video model. You are given a reference clip, optional reference images of characters or objects, and the user's request. ${brief} Write one instruction of at most 120 words for the video model. Describe the clip's motion and camera concretely, say exactly what is replaced and by what (refer to the images as "the reference image(s)"), and what must stay. When some of the images are introduced by name, use those names, written exactly like that. Reply with the instruction only.`,
       messages: [
         {

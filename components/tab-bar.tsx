@@ -4,6 +4,7 @@ import {
   CompassIcon,
   ImageIcon,
   LibraryIcon,
+  MessageCircleIcon,
   ScissorsIcon,
   SparklesIcon,
   VideoIcon,
@@ -14,6 +15,7 @@ import { NavLink } from "@/components/nav-link"
 
 const tabs: { href: string; label: string; icon: LucideIcon; exact?: boolean }[] = [
   { href: "/", label: "Explore", icon: CompassIcon, exact: true },
+  { href: "/assistant", label: "Chat", icon: MessageCircleIcon },
   { href: "/video", label: "Video", icon: VideoIcon },
   { href: "/image", label: "Image", icon: ImageIcon },
   { href: "/audio", label: "Audio", icon: AudioLinesIcon },
@@ -23,12 +25,12 @@ const tabs: { href: string; label: string; icon: LucideIcon; exact?: boolean }[]
   { href: "/library", label: "Library", icon: LibraryIcon },
 ]
 
-/** The main navigation on phones, where the top bar has no room for it. */
+/** The main navigation on phones and tablets, where the top bar has no room for it. */
 export function TabBar() {
   return (
     <nav
       aria-label="Main"
-      className="flex h-16 shrink-0 gap-0.5 border-t bg-background px-1.5 py-1.5 md:hidden"
+      className="flex h-16 shrink-0 gap-0.5 border-t bg-background px-1.5 py-1.5 lg:hidden"
     >
       {tabs.map((tab) => (
         <NavLink

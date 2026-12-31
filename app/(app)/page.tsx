@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 
 import { FeaturedAppsRail } from "@/components/apps/app-cards"
+import { StartChat } from "@/components/assistant/start-chat"
 import { NewBadge } from "@/components/new-badge"
 import { FormatRail, GenreRail } from "@/components/studio-rails"
 import { TrendingPresets } from "@/components/trending-presets"
@@ -128,6 +129,18 @@ export default function ExplorePage() {
   return (
     <ScrollArea className="min-h-0 flex-1">
       <div className="mx-auto flex w-full max-w-page flex-col gap-7 px-4 pt-2 pb-6">
+        <section
+          aria-labelledby="ask"
+          className="mx-auto flex w-full max-w-3xl flex-col gap-4 pt-4"
+        >
+          <h2
+            id="ask"
+            className="text-center font-heading text-2xl/7 font-bold tracking-[-0.01em] uppercase"
+          >
+            What do you want to make?
+          </h2>
+          <StartChat />
+        </section>
         <section
           aria-label="Studios"
           className="grid shrink-0 gap-4 xl:grid-cols-[minmax(0,1fr)_28.875rem]"

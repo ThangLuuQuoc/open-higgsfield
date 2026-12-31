@@ -55,7 +55,11 @@ export async function DELETE(
   try {
     const hidden = await db
       .update(schema.generations)
-      .set({ removedAt: new Date() })
+      .set({
+        removedAt: new Date(),
+        // So that this part of the plan can be made again.
+        planItemId: null,
+      })
       .where(and(mine, eq(schema.generations.status, "pending")))
       .returning({ id: schema.generations.id })
 

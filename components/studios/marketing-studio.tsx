@@ -16,6 +16,7 @@ import { ProductCard, ProductLink } from "@/components/studios/product-link"
 import { ProductSlots } from "@/components/studios/product-slots"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
+import { SaverSwitch } from "@/components/studio/saver-switch"
 import {
   Composer,
   ComposerPrompt,
@@ -28,6 +29,7 @@ import {
   PEOPLE_MODEL,
   STUDIO_MODELS,
   getStudioModel,
+  saverVideoModel,
   type AspectRatio,
   type Resolution,
 } from "@/lib/catalog"
@@ -40,6 +42,7 @@ import {
 import { useJobs } from "@/lib/jobs"
 import { readMentions, type StudioElement } from "@/lib/mentions"
 import type { ImportedProduct, ProductFacts } from "@/lib/product"
+import { useSaving } from "@/lib/saver"
 import { pickedFormat } from "@/lib/studio-draft"
 import {
   MARKETING_ASPECT_RATIOS,
@@ -94,8 +97,14 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
   const [pickedResolution, setResolution] = useState<Resolution>(
     draft.resolution ?? DEFAULT_RESOLUTION
   )
-  const model = getStudioModel(modelId)
-  const resolution = keep(model.resolutions, pickedResolution)
+  const saving = useSaving()
+  // It always works from pictures, of the product at least.
+  const model = saving
+    ? saverVideoModel(STUDIO_MODELS, { references: true })
+    : getStudioModel(modelId)
+  const resolution = saving
+    ? model.resolutions[0]
+    : keep(model.resolutions, pickedResolution)
 
   const [ideasId, setIdeasId] = useState<string>()
   const ideas = useJobs("ad-ideas").find((job) => job.id === ideasId)
@@ -238,6 +247,7 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
             />
             <OptionSelect
               label="Model"
+              disabled={saving}
               value={model.id}
               onValueChange={setModelId}
               options={STUDIO_MODELS.map((candidate) => ({
@@ -254,6 +264,7 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
               }))}
               className={pillSelectClass}
             />
+            <SaverSwitch />
             <OptionSelect
               label="Aspect ratio"
               value={aspectRatio}
@@ -266,6 +277,7 @@ function MarketingForm({ draft }: { draft: DraftSettings<"marketing"> }) {
             />
             <OptionSelect
               label="Resolution"
+              disabled={saving}
               value={resolution}
               onValueChange={setResolution}
               options={model.resolutions.map((value) => ({

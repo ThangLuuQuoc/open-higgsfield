@@ -358,7 +358,7 @@ export function parseMontage(
     (ratio) =>
       Array.isArray(look.aspectRatios) && look.aspectRatios.includes(ratio)
   )
-  if (!model || !voice || !captions) return null
+  if (!model || model.ownVoice || !voice || !captions) return null
   if (!REFRAME_RESOLUTIONS.includes(resolution)) return null
 
   let music: MontageMusic | null = null

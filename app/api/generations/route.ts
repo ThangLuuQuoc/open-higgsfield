@@ -20,6 +20,7 @@ import {
 } from "@/lib/credits"
 import { getDb, schema } from "@/lib/db"
 import { ElementError } from "@/lib/elements"
+import { readPlanLink } from "@/lib/chats"
 import { FilmError } from "@/lib/films"
 import { MontageError } from "@/lib/montages"
 import {
@@ -39,6 +40,9 @@ import {
 } from "@/lib/generations"
 import { requireMember } from "@/lib/server/session"
 import { MissingFileError } from "@/lib/storage"
+
+/** A part of a plan is made once, however often the button is pressed. */
+class AlreadyMadeError extends Error {}
 
 /** The line a generation gets in the credit ledger. */
 function describe(settings: GenerationSettings) {
@@ -116,9 +120,12 @@ export async function POST(request: Request) {
   if (member.error) return member.error
   const { userId, orgId } = member
 
+  const body = await request.json().catch(() => null)
   let parsed
+  let planned
   try {
-    parsed = await parseRequest(orgId, await request.json().catch(() => null))
+    parsed = await parseRequest(orgId, body)
+    planned = await readPlanLink(member, body?.plan)
   } catch (error) {
     const code =
       error instanceof ElementError
@@ -134,6 +141,12 @@ export async function POST(request: Request) {
   }
   if (!parsed) {
     return Response.json({ error: "Invalid settings." }, { status: 400 })
+  }
+  if (planned === null) {
+    return Response.json(
+      { error: "That plan is gone. Reload the conversation." },
+      { status: 409 }
+    )
   }
 
   const { settings: asked, ...links } = parsed
@@ -188,8 +201,11 @@ export async function POST(request: Request) {
           settings,
           credits,
           ...links,
+          ...planned,
         })
+        .onConflictDoNothing({ target: schema.generations.planItemId })
         .returning()
+      if (!row) throw new AlreadyMadeError()
       await charge(tx, {
         orgId,
         userId,
@@ -202,6 +218,12 @@ export async function POST(request: Request) {
   } catch (error) {
     await dropFiles()
     if (error instanceof InsufficientCreditsError) return insufficient(error)
+    if (error instanceof AlreadyMadeError) {
+      return Response.json(
+        { error: "This part of the plan was already started." },
+        { status: 409 }
+      )
+    }
     console.error("Failed to record generation", error)
     return Response.json(
       { error: "Could not start the generation." },

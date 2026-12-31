@@ -296,7 +296,7 @@ export function DocumentGate<Document>({
   return children(state)
 }
 
-function DeleteDialog({
+export function DeleteDialog({
   title,
   description,
   remove,

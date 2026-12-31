@@ -78,6 +78,13 @@
       "when": 1798685987503,
       "tag": "0010_element_voice",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798692720147,
+      "tag": "0011_assistant",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth/auth-provider"
 import { refreshCredits } from "@/lib/credits-store"
 import { finishDraft } from "@/lib/draft"
 import { refreshElements } from "@/lib/element-store"
+import type { PlanLink } from "@/lib/assistant"
 import type { FilmRequest } from "@/lib/film"
 import type { GenerationKind, GenerationSettings, Job } from "@/lib/generation"
 
@@ -142,12 +143,16 @@ export class StartError extends Error {
 const DEMO_PROMPT = "sentry demo"
 
 /**
- * Starts a generation, for a film or a montage if given, and returns its job.
+ * Starts a generation, for a film, a montage or a plan if given, and returns its job.
  * Rejects with a readable message if it cannot start.
  */
 export async function startJob(
   settings: GenerationSettings,
-  { film, montage }: { film?: FilmRequest; montage?: { id: string } } = {}
+  {
+    film,
+    montage,
+    plan,
+  }: { film?: FilmRequest; montage?: { id: string }; plan?: PlanLink } = {}
 ) {
   if ("prompt" in settings && settings.prompt.trim().toLowerCase() === DEMO_PROMPT) {
     Sentry.logger.warn("Demo prompt submitted from the Generate button", {
@@ -158,7 +163,7 @@ export async function startJob(
   const response = await fetch("/api/generations", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...settings, film, montage }),
+    body: JSON.stringify({ ...settings, film, montage, plan }),
   })
   const result: { job?: Job; error?: string; code?: string } = await response
     .json()
@@ -176,8 +181,8 @@ export async function startJob(
   bump(settings.kind)
   setJobs(settings.kind, [result.job, ...(jobs.get(settings.kind) ?? EMPTY)])
   void refreshCredits()
-  // A film has forms of its own; what waits in the studio's stays there.
-  if (!film) finishDraft(settings.kind)
+  // A film and a plan have forms of their own; what waits in the studio's stays.
+  if (!film && !plan) finishDraft(settings.kind)
   announce({ type: "reload" })
   return result.job
 }

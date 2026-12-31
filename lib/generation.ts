@@ -539,6 +539,9 @@ export type Job = {
   shotId: string | null
   /** The montage it was made for, if any. */
   montageId: string | null
+  /** The conversation it was planned in, and the part of the plan it is. */
+  chatId: string | null
+  planItemId: string | null
   /** The edit it was made from, if it was made from one. */
   parentId: string | null
   error?: string

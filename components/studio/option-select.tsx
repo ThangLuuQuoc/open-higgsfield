@@ -29,6 +29,8 @@ type OptionSelectProps<T extends string | number> = {
   onValueChange: (value: T) => void
   /** Shows the label above the value, as the model picker does. */
   stacked?: boolean
+  /** Shows what it is without letting it be changed. */
+  disabled?: boolean
   className?: string
 }
 
@@ -39,6 +41,7 @@ export function OptionSelect<T extends string | number>({
   options,
   onValueChange,
   stacked = false,
+  disabled = false,
   className,
 }: OptionSelectProps<T>) {
   // Options with a description render as two lines, with the price aside.
@@ -48,6 +51,7 @@ export function OptionSelect<T extends string | number>({
     <Select
       items={options}
       value={value}
+      disabled={disabled}
       onValueChange={(next) => onValueChange(next as T)}
     >
       <SelectTrigger

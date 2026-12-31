@@ -14,6 +14,7 @@ import { OptionSelect } from "@/components/studio/option-select"
 import { FavoriteButton } from "@/components/studio/favorite-button"
 import { RecreateButton } from "@/components/studio/recreate-button"
 import { RunStatus } from "@/components/studio/run-status"
+import { SaverRow } from "@/components/studio/saver-switch"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -34,6 +35,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Panel, PanelHeader } from "@/components/video/panel"
 import {
+  SAVER_SPEECH_MODEL,
   SOUND_MODELS,
   SPEECH_MAX_CHARS,
   SPEECH_MODELS,
@@ -50,6 +52,7 @@ import type {
   SoundEffectSettings,
 } from "@/lib/generation"
 import { removeJob, useJobs } from "@/lib/jobs"
+import { useSaving } from "@/lib/saver"
 import { cn, keep } from "@/lib/utils"
 
 type AudioKind = "audio" | "music" | "sound-effect"
@@ -242,7 +245,8 @@ function SpeechForm({ draft }: { draft: DraftSettings<"audio"> }) {
     keep(SPEECH_MODELS.map((candidate) => candidate.id), draft.model)
   )
 
-  const model = getSpeechModel(modelId)!
+  const saving = useSaving()
+  const model = saving ? SAVER_SPEECH_MODEL : getSpeechModel(modelId)!
   const settings: AudioSettings = {
     kind: "audio",
     prompt: script.trim(),
@@ -280,12 +284,21 @@ function SpeechForm({ draft }: { draft: DraftSettings<"audio"> }) {
 
         <section className="flex shrink-0 flex-col gap-2 rounded-xl border bg-card p-2.5">
           <h2 className="text-xs/4 font-semibold">Voice</h2>
+          {model.ownVoice && (
+            <p className="text-xs/4.5 text-muted-foreground">
+              {model.name} reads in one voice of its own. Its maker may keep
+              what you send, so use it for drafts and nothing private.
+            </p>
+          )}
           <ToggleGroup
             value={[voice]}
             onValueChange={([next]) => next && setVoice(next as string)}
             spacing={1.5}
             aria-label="Voice"
-            className="grid w-full grid-cols-2"
+            className={cn(
+              "grid w-full grid-cols-2",
+              model.ownVoice && "hidden"
+            )}
           >
             {VOICES.map((candidate) => (
               <ToggleGroupItem
@@ -316,7 +329,8 @@ function SpeechForm({ draft }: { draft: DraftSettings<"audio"> }) {
           label="Model"
           value={model.id}
           onValueChange={setModelId}
-          options={SPEECH_MODELS.map((candidate) => ({
+          disabled={saving}
+          options={(saving ? [model] : SPEECH_MODELS).map((candidate) => ({
             value: candidate.id,
             label: candidate.name,
             description: candidate.description,
@@ -327,6 +341,7 @@ function SpeechForm({ draft }: { draft: DraftSettings<"audio"> }) {
           }))}
         />
 
+        <SaverRow note="Free for now, and slow when it is busy." />
         <GenerateButton
           settings={settings.prompt ? settings : null}
           onStarted={() => setScript("")}

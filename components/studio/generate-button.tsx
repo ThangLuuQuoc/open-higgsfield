@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { formatCredits } from "@/lib/catalog"
 import { useCredits } from "@/lib/credits-store"
+import type { PlanLink } from "@/lib/assistant"
 import type { FilmRequest } from "@/lib/film"
 import {
   creditCost,
@@ -19,6 +20,12 @@ import {
 import { StartError, startJob } from "@/lib/jobs"
 import { cn } from "@/lib/utils"
 
+type Request = {
+  settings: GenerationSettings
+  film?: FilmRequest
+  plan?: PlanLink
+}
+
 type GenerateButtonProps = {
   /** The request as it stands, or null while it is incomplete. */
   settings?: GenerationSettings | null
@@ -26,8 +33,11 @@ type GenerateButtonProps = {
   film?: FilmRequest
   /** The montage it is for. */
   montage?: { id: string }
-  /** Several requests to start one after the other, in place of `settings`. */
-  batch?: { settings: GenerationSettings; film?: FilmRequest }[]
+  /**
+   * Several requests to start one after the other, in place of `settings`. None
+   * is started when there are not enough credits for all.
+   */
+  batch?: Request[]
   /** Cost to show while `settings` is still incomplete. */
   estimate?: number
   /**
@@ -71,7 +81,7 @@ export function GenerateButton({
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<StartError | null>(null)
 
-  const requests = batch ?? (settings ? [{ settings, film }] : [])
+  const requests: Request[] = batch ?? (settings ? [{ settings, film }] : [])
   const cost =
     requests.length > 0
       ? requests.reduce((sum, request) => sum + creditCost(request.settings), 0)
@@ -89,11 +99,12 @@ export function GenerateButton({
     setError(null)
     try {
       let job: Job | undefined
-      const ready = prepare ? [{ settings: await prepare(), film }] : requests
+      const ready: Request[] = prepare ? [{ settings: await prepare(), film }] : requests
       for (const request of ready) {
         job = await startJob(request.settings, {
           film: request.film,
           montage,
+          plan: request.plan,
         })
       }
       if (job) onStarted?.(job)
@@ -121,7 +132,12 @@ export function GenerateButton({
         variant={quiet ? "secondary" : "default"}
         onClick={generate}
         // Until the account loads there is no telling whether to sign in or generate.
-        disabled={!isLoaded || starting || requests.length === 0}
+        disabled={
+          !isLoaded ||
+          starting ||
+          requests.length === 0 ||
+          (batch !== undefined && short)
+        }
         className={cn(
           "mb-0.75 shrink-0 text-[15px] font-semibold",
           !quiet && "shadow-[0_3px_0_var(--color-primary-shadow)]",

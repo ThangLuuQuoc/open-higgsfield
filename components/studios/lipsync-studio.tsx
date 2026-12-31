@@ -7,6 +7,7 @@ import { CheckIcon, SparkleIcon } from "lucide-react"
 import { PeopleButton, PeopleNotice } from "@/components/elements/people"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
+import { SaverSwitch } from "@/components/studio/saver-switch"
 import { UploadSlot } from "@/components/studio/upload-slot"
 import { Composer, ComposerPrompt, pillSelectClass } from "@/components/studios/composer"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -15,12 +16,14 @@ import {
   LIPSYNC_MODELS,
   getLipsyncModel,
   lipsyncDurations,
+  saverVideoModel,
   toCredits,
   type AspectRatio,
   type Resolution,
 } from "@/lib/catalog"
 import { useDraft, type DraftSettings } from "@/lib/draft"
 import { refusesFrames, type LipsyncSettings } from "@/lib/generation"
+import { useSaving } from "@/lib/saver"
 import {
   LIPSYNC_DELIVERIES,
   LIPSYNC_VOICES,
@@ -58,33 +61,31 @@ function LipsyncForm({ draft }: { draft: DraftSettings<"lipsync"> }) {
   const [delivery, setDelivery] = useState(
     draft.delivery ?? LIPSYNC_DELIVERIES[0].id
   )
+  const saving = useSaving()
   const [modelId, setModelId] = useState(
     keep(LIPSYNC_MODELS.map((candidate) => candidate.id), draft.model)
   )
-  const model = getLipsyncModel(modelId)!
-  const [duration, setDuration] = useState(
-    keep(lipsyncDurations(model), draft.duration)
+  const model = saving
+    ? saverVideoModel(LIPSYNC_MODELS, { frames: 1 })
+    : getLipsyncModel(modelId)!
+  const [pickedDuration, setDuration] = useState(draft.duration)
+  const [pickedRatio, setAspectRatio] = useState<AspectRatio>(
+    draft.aspectRatio ?? "9:16"
   )
-  const [aspectRatio, setAspectRatio] = useState<AspectRatio>(
-    keep(model.aspectRatios, draft.aspectRatio ?? "9:16")
+  const [pickedResolution, setResolution] = useState<Resolution>(
+    draft.resolution ?? DEFAULT_RESOLUTION
   )
-  const [resolution, setResolution] = useState<Resolution>(
-    keep(model.resolutions, draft.resolution ?? DEFAULT_RESOLUTION)
-  )
+  const duration = keep(lipsyncDurations(model), pickedDuration)
+  const aspectRatio = keep(model.aspectRatios, pickedRatio)
+  const resolution = saving
+    ? model.resolutions[0]
+    : keep(model.resolutions, pickedResolution)
 
   const voice = findChoice(LIPSYNC_VOICES, voiceId)!
   const maxChars = lipsyncMaxChars(duration)
   const line = script.trim()
   const tooLong = line.length > maxChars
   const unreadable = refusesFrames(model, [portrait?.key])
-
-  function changeModel(id: string) {
-    const next = getLipsyncModel(id)!
-    setModelId(id)
-    setDuration(keep(lipsyncDurations(next), duration))
-    setAspectRatio(keep(next.aspectRatios, aspectRatio))
-    setResolution(keep(next.resolutions, resolution))
-  }
 
   const settings: LipsyncSettings | null =
     portrait && line && !tooLong && !unreadable
@@ -158,8 +159,9 @@ function LipsyncForm({ draft }: { draft: DraftSettings<"lipsync"> }) {
             />
             <OptionSelect
               label="Model"
+              disabled={saving}
               value={model.id}
-              onValueChange={changeModel}
+              onValueChange={setModelId}
               options={LIPSYNC_MODELS.map((candidate) => ({
                 value: candidate.id,
                 label: candidate.name,
@@ -174,6 +176,7 @@ function LipsyncForm({ draft }: { draft: DraftSettings<"lipsync"> }) {
               }))}
               className={pillSelectClass}
             />
+            <SaverSwitch />
             <OptionSelect
               label="Delivery"
               value={delivery}
@@ -196,6 +199,7 @@ function LipsyncForm({ draft }: { draft: DraftSettings<"lipsync"> }) {
             )}
             <OptionSelect
               label="Resolution"
+              disabled={saving}
               value={resolution}
               onValueChange={setResolution}
               options={model.resolutions.map((value) => ({ value, label: value }))}

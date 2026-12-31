@@ -67,6 +67,8 @@ export async function toJob(
     filmId: row.filmId,
     shotId: row.shotId,
     montageId: row.montageId,
+    chatId: row.chatId,
+    planItemId: row.planItemId,
     parentId: row.parentId,
     outputs: row.outputs.map((output, index) => ({
       key: output.key,
@@ -269,7 +271,7 @@ export async function listJobs(
 export async function listJobsFor(
   orgId: string,
   userId: string,
-  owner: "filmId" | "montageId",
+  owner: "filmId" | "montageId" | "chatId",
   id: string
 ) {
   const rows = await getDb()

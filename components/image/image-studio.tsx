@@ -13,6 +13,7 @@ import { MediaViewer } from "@/components/studio/media-viewer"
 import { OptionSelect } from "@/components/studio/option-select"
 import { RecreateButton } from "@/components/studio/recreate-button"
 import { RunStatus } from "@/components/studio/run-status"
+import { SaverSwitch } from "@/components/studio/saver-switch"
 import { TileButtons } from "@/components/studio/tile-buttons"
 import { UploadSlot } from "@/components/studio/upload-slot"
 import { Button } from "@/components/ui/button"
@@ -31,6 +32,7 @@ import {
   IMAGE_MODELS,
   getImageModel,
   imageUploads,
+  saverImageModel,
   toCredits,
   type ImageAspectRatio,
 } from "@/lib/catalog"
@@ -42,6 +44,7 @@ import {
   type Job,
 } from "@/lib/generation"
 import { removeJob, useJobs } from "@/lib/jobs"
+import { useSaving } from "@/lib/saver"
 import { storedFile, type Upload } from "@/lib/upload"
 import { cn, keep } from "@/lib/utils"
 
@@ -167,6 +170,7 @@ export function ImageStudio() {
 function ImageForm({ draft }: { draft: DraftSettings<"image"> }) {
   const jobs = useJobs("image")
   const [prompt, setPrompt] = useState(draft.prompt ?? "")
+  const saving = useSaving()
   const [modelId, setModelId] = useState(
     keep(IMAGE_MODELS.map((candidate) => candidate.id), draft.model)
   )
@@ -180,7 +184,12 @@ function ImageForm({ draft }: { draft: DraftSettings<"image"> }) {
 
   const mentions = useMentions(prompt, setPrompt)
 
-  const model = getImageModel(modelId)!
+  const model = saving
+    ? saverImageModel(
+        IMAGE_MODELS,
+        references.length + mentions.called.length
+      )
+    : getImageModel(modelId)!
   const attached = references.slice(0, imageUploads(model))
 
   const base: ImageSettings = {
@@ -269,6 +278,7 @@ function ImageForm({ draft }: { draft: DraftSettings<"image"> }) {
             </MentionButton>
             <OptionSelect
               label="Model"
+              disabled={saving}
               value={model.id}
               onValueChange={setModelId}
               options={IMAGE_MODELS.map((candidate) => ({
@@ -279,6 +289,7 @@ function ImageForm({ draft }: { draft: DraftSettings<"image"> }) {
               }))}
               className="w-auto gap-2 rounded-[9px] border-transparent text-xs data-[size=default]:h-8 dark:bg-secondary"
             />
+            <SaverSwitch />
             <OptionSelect
               label="Aspect ratio"
               value={aspectRatio}

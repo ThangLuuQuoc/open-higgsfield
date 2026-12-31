@@ -77,6 +77,11 @@ export function montagePrefix({ id, orgId }: { id: string; orgId: string }) {
   return `montages/${orgId}/${id}/`
 }
 
+/** Where what was shown to the assistant in one conversation lives. */
+export function chatPrefix({ id, orgId }: { id: string; orgId: string }) {
+  return `chats/${orgId}/${id}/`
+}
+
 /** Whether a generation's own folder in the bucket holds this file. */
 export function belongsTo(
   generation: { id: string; orgId: string },
@@ -87,7 +92,7 @@ export function belongsTo(
 
 /**
  * Whether a file is the organization's: one it uploaded, or one of its
- * generations', elements' or montages'. Requests may only point at these.
+ * generations', elements', montages' or chats'. Requests may only point at these.
  */
 export function ownsKey(orgId: string, key: string) {
   return (
@@ -95,7 +100,8 @@ export function ownsKey(orgId: string, key: string) {
     (key.startsWith(uploadPrefix(orgId)) ||
       key.startsWith(`generations/${orgId}/`) ||
       key.startsWith(elementPrefix(orgId)) ||
-      key.startsWith(`montages/${orgId}/`))
+      key.startsWith(`montages/${orgId}/`) ||
+      key.startsWith(`chats/${orgId}/`))
   )
 }
 
@@ -169,6 +175,14 @@ export function copyMontageFile(
   montage: { id: string; orgId: string }
 ) {
   return copyFile(key, `${montagePrefix(montage)}${crypto.randomUUID()}`)
+}
+
+/** Gives a conversation its own copy of a file that was attached to it. */
+export function copyChatFile(
+  key: string,
+  chat: { id: string; orgId: string }
+) {
+  return copyFile(key, `${chatPrefix(chat)}${crypto.randomUUID()}`)
 }
 
 export async function putObject(key: string, body: Uint8Array, contentType: string) {

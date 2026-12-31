@@ -79,6 +79,35 @@ export async function charge(
 }
 
 /**
+ * Charges for something whose price is known only once it is done, such as an
+ * answer of the assistant, and returns what was taken: never more than there
+ * is. Safe to call more than once with the same key.
+ */
+export async function chargeUsed(
+  tx: Tx,
+  entry: {
+    orgId: string
+    userId: string
+    credits: number
+    description: string
+    key: string
+  }
+) {
+  await lockOrganization(tx, entry.orgId)
+  const balance = await getBalance(entry.orgId, tx)
+  const credits = Math.min(entry.credits, Math.max(0, balance))
+  if (credits <= 0) return 0
+
+  const { orgId, userId, description, key } = entry
+  const taken = await tx
+    .insert(creditLedger)
+    .values({ orgId, userId, type: "charge", amount: -credits, description, key })
+    .onConflictDoNothing({ target: creditLedger.key })
+    .returning({ id: creditLedger.id })
+  return taken.length > 0 ? credits : 0
+}
+
+/**
  * Gives back what a generation was charged. Safe to call more than once: the
  * key lets only the first refund through.
  */

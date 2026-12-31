@@ -11,6 +11,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
+import type { ChatFile, Plan } from "@/lib/assistant"
 import type { FilmLook, FilmShot } from "@/lib/film"
 import type { GenerationKind, GenerationSettings } from "@/lib/generation"
 import type { ElementType } from "@/lib/mentions"
@@ -142,6 +143,68 @@ export const montages = pgTable(
   ]
 )
 
+/**
+ * A conversation with the assistant. It is the member's own: others in the
+ * organization do not see it, only what was made from it, in the library.
+ */
+export const chats = pgTable(
+  "chats",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: text().notNull(),
+    userId: text().notNull(),
+    title: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("chats_org_user_updated_idx").on(
+      table.orgId,
+      table.userId,
+      table.updatedAt
+    ),
+  ]
+)
+
+/** What the member or the assistant said, and what came with it. */
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    chatId: uuid()
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    /** Its place in the conversation, from 0. */
+    position: integer().notNull(),
+    role: text().$type<"user" | "assistant">().notNull(),
+    text: text().notNull(),
+    /** What was attached to it, or found by the assistant; the chat's own copies. */
+    files: jsonb().$type<ChatFile[]>().notNull().default([]),
+    /** What the assistant proposes to make. */
+    plan: jsonb().$type<Plan>(),
+    /** An answer is pending until its run ends. */
+    status: text()
+      .$type<"pending" | "completed" | "error">()
+      .notNull()
+      .default("completed"),
+    error: text(),
+    /** The Trigger.dev run writing it. */
+    runId: text(),
+    /** What the answer cost, by the words the model read and wrote. */
+    credits: integer().notNull().default(0),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // Two messages sent at once cannot both be next.
+    uniqueIndex("chat_messages_chat_position_idx").on(
+      table.chatId,
+      table.position
+    ),
+  ]
+)
+
+export type ChatMessageRow = typeof chatMessages.$inferSelect
+
 /** One generation an organization asked for, from request to stored files. */
 export const generations = pgTable(
   "generations",
@@ -172,6 +235,10 @@ export const generations = pgTable(
     shotId: uuid(),
     /** The montage it was made for; deleting the montage keeps it. */
     montageId: uuid().references(() => montages.id, { onDelete: "set null" }),
+    /** The conversation it was planned in; deleting that keeps it. */
+    chatId: uuid().references(() => chats.id, { onDelete: "set null" }),
+    /** Which part of the plan it is. */
+    planItemId: uuid(),
     /**
      * For something made out of one file: the key of the file its line of edits
      * began with, which may be gone by now…
@@ -202,6 +269,9 @@ export const generations = pgTable(
     index("generations_folder_idx").on(table.folderId),
     index("generations_film_idx").on(table.filmId),
     index("generations_montage_idx").on(table.montageId),
+    index("generations_chat_idx").on(table.chatId),
+    // Each part of a plan is made, and paid for, once.
+    uniqueIndex("generations_plan_item_idx").on(table.planItemId),
     index("generations_origin_idx").on(table.orgId, table.origin),
   ]
 )

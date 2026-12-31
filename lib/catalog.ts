@@ -60,6 +60,8 @@ export type VideoModel = {
   frames: "start-and-end" | "start"
   /** Takes the output ratio from the start frame instead of a fixed one. */
   adaptiveRatio: boolean
+  /** Makes no sound, whatever it is asked. */
+  silent?: boolean
   /** Refuses WebP frames: JPEG and PNG only. */
   noWebp?: boolean
   /**
@@ -180,6 +182,23 @@ const GROK_LITE: VideoModel = {
   usdPerSecond: byResolution({ "480p": 0.02, "720p": 0.03, "1080p": 0.14 }),
 }
 
+const SEEDANCE_1_FAST: VideoModel = {
+  id: "bytedance/seedance-v1.0-pro-fast",
+  name: "Seedance 1.0 Pro Fast",
+  vendor: "ByteDance",
+  description: "Silent drafts for next to nothing",
+  durations: [3, 5, 10],
+  aspectRatios: ASPECT_RATIOS,
+  resolutions: ["480p", "720p", "1080p"],
+  silent: true,
+  refusesPeople: true,
+  frames: "start",
+  adaptiveRatio: false,
+  references: { max: 0, tag: plainTag },
+  fps: 24,
+  usdPerSecond: byResolution({ "480p": 0.0097, "720p": 0.0206, "1080p": 0.049 }),
+}
+
 const KLING_4: VideoModel = {
   id: "klingai/kling-4.0",
   name: "Kling 4.0",
@@ -273,6 +292,7 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
     usdPerSecond: byResolution({ "480p": 0.08, "720p": 0.14, "1080p": 0.25 }),
   },
   GROK_LITE,
+  SEEDANCE_1_FAST,
 ]
 
 /**
@@ -290,6 +310,37 @@ export function getVideoModel(id: string) {
   return VIDEO_MODELS.find((model) => model.id === id)
 }
 
+// ------------------------------------------------------------ assistant
+
+/**
+ * Who answers in the assistant, and what a million tokens cost. All of a call
+ * that reads more than `longFrom` tokens costs `longTimes` as much.
+ */
+export const ASSISTANT_MODEL = {
+  id: "anthropic/claude-haiku-5.5",
+  usd: { read: 0.1, readAgain: 0.01, written: 0.5 },
+  longFrom: 100_000,
+  longTimes: 5,
+} as const
+
+/** What an organization needs to have to ask something. */
+export const ASSISTANT_MIN_CREDITS = 5
+
+/** What one call took. `readAgain` is the part of `read` it had cached. */
+export type AssistantCall = { read: number; readAgain: number; written: number }
+
+/** Provider cost of an answer, which takes a call for every step. */
+export function assistantUsd(calls: AssistantCall[]) {
+  const { usd, longFrom, longTimes } = ASSISTANT_MODEL
+  return calls.reduce((sum, { read, readAgain, written }) => {
+    const cost =
+      (read - readAgain) * usd.read +
+      readAgain * usd.readAgain +
+      written * usd.written
+    return sum + (cost * (read > longFrom ? longTimes : 1)) / 1_000_000
+  }, 0)
+}
+
 // ----------------------------------------------------------- video edit
 
 /**
@@ -303,7 +354,9 @@ const STUDIO_MODEL = developing ? SEEDANCE_2_6_FLASH : SEEDANCE_2_5
 export const EDIT_MODEL = STUDIO_MODEL
 /** The model that turns the user's intent into a shot-by-shot direction. */
 export const DIRECTOR_MODEL =
-  process.env.DIRECTOR_MODEL || "google/gemini-3.8-flash"
+  process.env.DIRECTOR_MODEL || "anthropic/claude-haiku-5.5"
+/** The same where it has to watch a clip, which that one cannot. */
+export const CLIP_DIRECTOR_MODEL = "google/gemini-3.8-flash"
 
 export const EDIT_MODES = [
   {
@@ -449,6 +502,15 @@ const SEEDREAM_SIZES = {
   "16:9": "2560x1440",
 } as const
 
+/** About as many pixels as Muse makes by itself. */
+const MUSE_SIZES = {
+  "1:1": "1536x1536",
+  "3:4": "1344x1792",
+  "4:3": "1792x1344",
+  "9:16": "1152x2048",
+  "16:9": "2048x1152",
+} as const
+
 export const IMAGE_MODELS: readonly ImageModel[] = [
   {
     id: "google/gemini-nano-banana-3",
@@ -512,6 +574,15 @@ export const IMAGE_MODELS: readonly ImageModel[] = [
     maxReferences: 0,
     usdPerImage: 0.02,
   },
+  {
+    id: "meta/muse-image-2.0",
+    name: "Muse Image 2.0",
+    vendor: "Meta",
+    description: "The cheapest drafts, with references too",
+    sizes: MUSE_SIZES,
+    maxReferences: IMAGE_MAX_INPUTS,
+    usdPerImage: 0.01,
+  },
 ]
 
 /**
@@ -539,10 +610,13 @@ export const RETOUCH_IMAGE_MODELS = IMAGE_MODELS.filter(({ id }) =>
 )
 
 /** The models of Product Studio, which works from photos in the same way. */
-export const PRODUCT_MODELS = developing
-  ? // The cheapest one first.
-    [...RETOUCH_IMAGE_MODELS].sort((a, b) => a.usdPerImage - b.usdPerImage)
-  : RETOUCH_IMAGE_MODELS
+export const PRODUCT_MODELS = [
+  ...(developing
+    ? // The cheapest one first.
+      [...RETOUCH_IMAGE_MODELS].sort((a, b) => a.usdPerImage - b.usdPerImage)
+    : RETOUCH_IMAGE_MODELS),
+  ...IMAGE_MODELS.filter(({ id }) => id === "meta/muse-image-2.0"),
+]
 
 export function getProductModel(id: unknown) {
   return PRODUCT_MODELS.find((model) => model.id === id)
@@ -731,6 +805,8 @@ export type SpeechModel = {
   name: string
   description: string
   usdPerChar: number
+  /** Reads in a voice of its own: it knows none of `VOICES`. */
+  ownVoice?: string
 }
 
 export const SPEECH_MODELS: readonly SpeechModel[] = [
@@ -751,8 +827,23 @@ export const SPEECH_MODELS: readonly SpeechModel[] = [
 /** What a montage opens with: the cheaper one while developing. */
 export const DEFAULT_SPEECH_MODEL = SPEECH_MODELS[developing ? 1 : 0].id
 
+/**
+ * What saver mode reads with. It costs nothing for now, but nobody promises
+ * that it stays so, or that what it is sent is not kept: it is offered nowhere
+ * else, and never picked without a word to the member.
+ */
+export const SAVER_SPEECH_MODEL: SpeechModel = {
+  id: "fish-audio/s3-pro",
+  name: "Fish S3 Pro",
+  description: "Free drafts in one voice",
+  usdPerChar: 0,
+  ownVoice: "Free voice",
+}
+/** The same one without a fast lane, for when that does not answer. */
+export const SAVER_SPEECH_FALLBACK = "fish-audio/s3-pro-free"
+
 export function getSpeechModel(id: string) {
-  return SPEECH_MODELS.find((model) => model.id === id)
+  return [...SPEECH_MODELS, SAVER_SPEECH_MODEL].find((model) => model.id === id)
 }
 
 /**
@@ -819,4 +910,45 @@ export const VOICES: readonly Voice[] = [
 
 export function getVoice(id: string) {
   return VOICES.find((voice) => voice.id === id)
+}
+
+/** Who is heard in a voiceover. */
+export function voiceName({ model, voice }: { model: string; voice: string }) {
+  return getSpeechModel(model)?.ownVoice ?? getVoice(voice)?.name ?? "Voiceover"
+}
+
+// ---------------------------------------------------------------- saver
+
+/**
+ * The cheapest video model for a job, at its smallest size. A picture may show
+ * a person, so a model that turns people away is not given any.
+ */
+export function saverVideoModel(
+  models: readonly VideoModel[],
+  { frames = 0, references = false }: { frames?: number; references?: boolean }
+) {
+  const able = models.filter(
+    (model) =>
+      (frames < 2 || model.frames === "start-and-end") &&
+      (!references || model.references.max > 0) &&
+      ((frames === 0 && !references) || !model.refusesPeople)
+  )
+  const usd = (model: VideoModel) =>
+    model.usdPerSecond(model.resolutions[0], true)
+  return (able.length > 0 ? able : models).reduce((best, model) =>
+    usd(model) < usd(best) ? model : best
+  )
+}
+
+/** The cheapest image model that works from that many pictures. */
+export function saverImageModel(
+  models: readonly ImageModel[],
+  pictures: number
+) {
+  const able = models.filter((model) => model.maxReferences >= pictures)
+  return (able.length > 0 ? able : models).reduce((best, model) =>
+    drawingUsd(model, 1, pictures) < drawingUsd(best, 1, pictures)
+      ? model
+      : best
+  )
 }

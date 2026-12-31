@@ -8,8 +8,14 @@ export default defineConfig({
   maxDuration: 3600,
   build: {
     // Cuts films together and lays sound under videos. In development it is
-    // the one on your own machine. The fonts are for captions.
-    extensions: [ffmpeg(), additionalFiles({ files: ["./assets/fonts/**"] })],
+    // the one on your own machine. The fonts are for captions, the pictures
+    // for the ready-made people.
+    extensions: [
+      ffmpeg(),
+      additionalFiles({
+        files: ["./assets/fonts/**", "./public/art/cast/**"],
+      }),
+    ],
     // Has a part for each system, which cannot be put into a bundle.
     external: ["sharp"],
   },
