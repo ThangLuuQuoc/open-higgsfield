@@ -42,12 +42,7 @@ import {
   type Made,
 } from "@/lib/film"
 import { editShot, moveShot, removeShot } from "@/lib/film-store"
-import {
-  callElements,
-  creditCost,
-  voiceOf,
-  type Job,
-} from "@/lib/generation"
+import { callElements, creditCost, voiceOf, type Job } from "@/lib/generation"
 import type { StudioElement } from "@/lib/mentions"
 import {
   CINEMA_APERTURES,
@@ -427,7 +422,8 @@ export function ShotCard({
         />
         {follows && voiceOf(settings, mentions.called) && (
           <p className="text-xs/4.5 text-muted-foreground">
-            With a voice to follow, the framing may shift a little at the cut.
+            With a voice to follow, this may open a little nearer. Joining the
+            film evens that out.
           </p>
         )}
         {takes.used && takes.failed && (

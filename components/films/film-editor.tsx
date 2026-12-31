@@ -400,6 +400,7 @@ function Joined({
       ? joinSettings(
           film,
           ready.map((take) => ({
+            id: take.id,
             clip: take.outputs[0].key,
             made: take.settings as CinemaSettings,
           }))

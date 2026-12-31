@@ -62,6 +62,7 @@ All data is test data. No backwards compatibility is needed, and database migrat
 - What is joined, how long it is and what it costs is read from the stored takes (`joinTakes` in `lib/films.ts`), never from the request.
 - `version` guards a film: a save over an older version is refused (409) and the screen shows what is stored. Anything that writes to a film raises it.
 - `lib/film-store.ts` holds the film on screen and saves it by itself, as every document does that is made with `createDocumentStore` (`lib/document-store.ts`; the screens around one are in `components/studios/documents.tsx`). Change it through `editFilm`, `editLook` or `editShot`.
+- Where a take was made from the very one before it (`carriesOn`), the join has no visible cut: `match-cut.ts` finds which part of the last frame the next take opens on, the shot before drifts to that part, and its last frame fades out over the next. Length and sound stay as they are. Pictures that do not match get a plain cut.
 - Clips differ in size, frame rate and sound, so each is brought to one format before they are joined (`src/trigger/ffmpeg.ts`). FFmpeg comes from the build extension in `trigger.config.ts`; locally it is the one on the `PATH`.
 
 ## Montages and captions

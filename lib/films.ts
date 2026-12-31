@@ -203,7 +203,9 @@ export async function joinTakes(
   const shots = takes.flatMap((id: string) => {
     const row = byId.get(id.toLowerCase())
     const clip = row?.outputs[0]?.key
-    return clip ? [{ clip, made: row!.settings as CinemaSettings }] : []
+    return clip
+      ? [{ id: row!.id, clip, made: row!.settings as CinemaSettings }]
+      : []
   })
   if (shots.length < takes.length) {
     throw new FilmError(

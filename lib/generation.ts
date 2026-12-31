@@ -337,6 +337,8 @@ export type FilmSettings = {
   prompt: string
   /** File keys of the shots, in order. Deleted once they are joined. */
   clips: string[]
+  /** For each of them, whether it opens on the end of the one before it. */
+  carriesOn: boolean[]
   duration: number
   aspectRatio: AspectRatio
   resolution: Resolution

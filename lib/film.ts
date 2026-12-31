@@ -217,13 +217,18 @@ export function stillSettings(
 /** What joins takes of a film, in the order given. */
 export function joinSettings(
   film: { title: string },
-  takes: { clip: string; made: CinemaSettings }[]
+  takes: { id: string; clip: string; made: CinemaSettings }[]
 ): FilmSettings {
   const { aspectRatio, resolution } = takes[0].made
   return {
     kind: "film",
     prompt: filmTitle(film),
     clips: takes.map(({ clip }) => clip),
+    // Only from this very take: after another one there is a cut.
+    carriesOn: takes.map(
+      ({ made: { opening } }, index) =>
+        opening?.from === "take" && opening.id === takes[index - 1]?.id
+    ),
     duration: takes.reduce((total, { made }) => total + made.duration, 0),
     aspectRatio,
     resolution,

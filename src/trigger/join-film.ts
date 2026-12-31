@@ -48,10 +48,14 @@ export const joinFilmTask = task({
       log.info("Joining a film", { clips })
 
       reportStep(FILM_STEPS[1])
-      const film = await joinClips(clips, folder).catch((error) => {
-        log.error("Joining the film failed", { error })
-        throw new AbortTaskRunError("The shots could not be joined. Try again.")
-      })
+      const film = await joinClips(clips, folder, settings.carriesOn).catch(
+        (error) => {
+          log.error("Joining the film failed", { error })
+          throw new AbortTaskRunError(
+            "The shots could not be joined. Try again."
+          )
+        }
+      )
 
       reportStep(FILM_STEPS[2])
       const result = await completeGeneration(row, [

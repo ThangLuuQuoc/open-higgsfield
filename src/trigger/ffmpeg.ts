@@ -5,6 +5,13 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 
 import { FILM_FPS } from "@/lib/catalog"
+import {
+  WHOLE,
+  findView,
+  shareView,
+  type Grey,
+  type View,
+} from "@/src/trigger/match-cut"
 
 export const run = promisify(execFile)
 
@@ -157,12 +164,140 @@ export async function setInFrame(
   return framed
 }
 
+/** How a shot meets the ones around it where the camera seems not to stop. */
+type Meeting = {
+  /** The part of the frame it begins with, and the part it ends on. */
+  from?: View
+  to?: View
+  /** What the shot before ended on, to come out of, and the part to show. */
+  after?: { still: string; view: View }
+}
+
+/** The longest a shot takes to get to or from the part it shares, in frames. */
+const DRIFT_FRAMES = 2 * FPS
+/** How long the end of one shot still shows through the next, in frames. */
+const DISSOLVE_FRAMES = 5
+
+/** Shows part of a frame in all of it. The part may differ for every frame. */
+function show(x: string, y: string, size: string) {
+  const [left, top] = [`W*(${x})`, `H*(${y})`]
+  const [right, bottom] = [`W*(${x}+${size})`, `H*(${y}+${size})`]
+  const corners = [
+    ...[left, top, right, top],
+    ...[left, bottom, right, bottom],
+  ].map((at) => `'${at}'`)
+  // Unlike a crop it goes by parts of a pixel, so a slow move does not shake.
+  return `perspective=${corners.join(":")}:interpolation=cubic:eval=frame`
+}
+
+/** Moves a shot from the part it begins with to all of it, and to the last. */
+function drift({ from = WHOLE, to = WHOLE }: Meeting, frames: number) {
+  if (from.size === 1 && to.size === 1) return []
+  // Slowly, but the way in is over before the way out begins.
+  const both = from.size < 1 && to.size < 1
+  const time = Math.min(DRIFT_FRAMES, both ? Math.floor(frames / 2) : frames)
+  // Starts and ends without a jolt: 3t² - 2t³, with t going from 0 to 1.
+  const ease = (t: string) => `(${t})*(${t})*(3-2*(${t}))`
+  const start = ease(`max(0,1-(on-1)/${time})`)
+  const end = ease(`max(0,1-(${frames}-on)/${time})`)
+  const blend = (one: number, other: number) =>
+    `(${one.toFixed(5)}*${start}+${other.toFixed(5)}*${end})`
+  return [
+    show(
+      blend(from.x, to.x),
+      blend(from.y, to.y),
+      `(1-${blend(1 - from.size, 1 - to.size)})`
+    ),
+  ]
+}
+
+/** One frame of a clip as it is in the film, and the same small and grey. */
+async function takeStill(
+  clip: Clip,
+  size: Size,
+  which: "first" | "last",
+  path: string
+) {
+  const scale = 384 / Math.max(size.width, size.height)
+  // Can be halved a few times over.
+  const [width, height] = [size.width, size.height].map(
+    (side) => Math.max(1, Math.round((side * scale) / 8)) * 8
+  )
+  await run(FFMPEG, [
+    ...["-v", "error", "-y"],
+    ...(which === "last" ? ["-sseof", "-1"] : []),
+    ...["-i", clip.path, "-map", "0:v:0"],
+    ...["-vf", `${fit(clip, size)},setsar=1,format=yuv420p`],
+    ...(which === "last" ? [] : ["-frames:v", "1"]),
+    // Loses nothing, and keeps the colours as the film has them. As an image,
+    // or every frame of the last second would be added to the one before it.
+    ...["-c:v", "rawvideo", "-f", "image2", "-update", "1", path],
+  ])
+  const { stdout } = await run(
+    FFMPEG,
+    [
+      ...["-v", "error", ...rawInput(size, path), "-frames:v", "1"],
+      ...["-vf", `scale=${width}:${height}:flags=area,format=gray`],
+      ...["-f", "rawvideo", "-"],
+    ],
+    { encoding: "buffer" }
+  )
+  const grey: Grey = { width, height, points: new Uint8Array(stdout) }
+  return { path, grey }
+}
+
+/** How FFmpeg is told to read a still that was stored as bare points. */
+function rawInput({ width, height }: Size, path: string) {
+  return [
+    ...["-f", "rawvideo", "-pix_fmt", "yuv420p"],
+    ...["-s", `${width}x${height}`, "-r", `${FPS}`, "-i", path],
+  ]
+}
+
+/**
+ * Finds out how each shot meets the next. Where one carries on from the other
+ * they are brought to the same framing; everything else is a plain cut.
+ */
+async function meet(
+  clips: Clip[],
+  size: Size,
+  carriesOn: boolean[],
+  folder: string
+) {
+  const meetings: Meeting[] = clips.map(() => ({}))
+  for (const [index, clip] of clips.entries()) {
+    if (index === 0 || !carriesOn[index]) continue
+    const [last, first] = await Promise.all([
+      takeStill(
+        clips[index - 1],
+        size,
+        "last",
+        join(folder, `last-${index - 1}.yuv`)
+      ),
+      takeStill(clip, size, "first", join(folder, `first-${index}.yuv`)),
+    ])
+    const view = findView(last.grey, first.grey)
+    const shared = view && shareView(view)
+    if (!shared) continue
+    meetings[index - 1].to = shared.before
+    meetings[index].from = shared.after
+    meetings[index].after = { still: last.path, view: shared.before }
+  }
+  return meetings
+}
+
 /**
  * Rewrites one shot so that every shot has the same size, frame rate and
  * sound, and its sound is exactly as long as its picture. The sound stays
  * uncompressed until the end: compressed pieces click where they meet.
  */
-async function prepare(clip: Clip, size: Size, path: string) {
+async function prepare(
+  clip: Clip,
+  size: Size,
+  path: string,
+  meeting: Meeting = {}
+) {
+  const { after } = meeting
   const samples = (clip.frames * SAMPLE_RATE) / FPS
   const sound = clip.hasSound
     ? "[0:a:0]"
@@ -170,10 +305,15 @@ async function prepare(clip: Clip, size: Size, path: string) {
 
   await run(FFMPEG, [
     ...["-v", "error", "-y", "-i", clip.path],
+    ...(after ? rawInput(size, after.still) : []),
     "-filter_complex",
     [
       // The last frame is held if the clip is a little shorter than it says.
-      `[0:v:0]${fit(clip, size)},setsar=1,fps=${FPS},tpad=stop=-1:stop_mode=clone,trim=end_frame=${clip.frames},format=yuv420p[picture]`,
+      [
+        `[0:v:0]${fit(clip, size)},setsar=1,fps=${FPS},tpad=stop=-1:stop_mode=clone,trim=end_frame=${clip.frames},format=yuv420p`,
+        ...drift(meeting, clip.frames),
+      ].join(",") + (after ? "[shot]" : "[picture]"),
+      ...(after ? dissolve(after.view) : []),
       `${sound}aresample=${SAMPLE_RATE},aformat=sample_fmts=s16:channel_layouts=stereo,apad=whole_len=${samples},atrim=end_sample=${samples}[sound]`,
     ].join(";"),
     ...["-map", "[picture]", "-map", "[sound]"],
@@ -187,13 +327,37 @@ async function prepare(clip: Clip, size: Size, path: string) {
   ])
 }
 
-/** Cuts clips together, in order, into one MP4. Returns where it is. */
-export async function joinClips(clips: Clip[], folder: string) {
+/**
+ * Lets the shot before fade out over the one that carries on from it. It is
+ * held still meanwhile, so neither the film nor its sound gets any shorter.
+ */
+function dissolve({ x, y, size }: View) {
+  const steps = DISSOLVE_FRAMES + 1
+  return [
+    [
+      // The first of the frames has already begun to fade.
+      `[1:v]setsar=1,${show(`${x}`, `${y}`, `${size}`)},loop=loop=${steps}:size=1:start=0,format=yuva420p`,
+      `fade=t=out:s=0:n=${steps}:alpha=1,trim=start_frame=1:end_frame=${steps},setpts=PTS-STARTPTS[before]`,
+    ].join(","),
+    "[shot][before]overlay=eof_action=pass:format=yuv420,format=yuv420p[picture]",
+  ]
+}
+
+/**
+ * Cuts clips together, in order, into one MP4. Returns where it is. Those that
+ * carry on from the one before them do so without a visible cut.
+ */
+export async function joinClips(
+  clips: Clip[],
+  folder: string,
+  carriesOn: boolean[] = []
+) {
   const size = frameSize(clips)
+  const meetings = await meet(clips, size, carriesOn, folder)
   const names = clips.map((_, index) => `shot-${index}.mov`)
   // One at a time: a film of large shots does not fit in memory at once.
   for (const [index, clip] of clips.entries()) {
-    await prepare(clip, size, join(folder, names[index]))
+    await prepare(clip, size, join(folder, names[index]), meetings[index])
   }
 
   const list = join(folder, "shots.txt")
